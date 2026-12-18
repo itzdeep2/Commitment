@@ -1,3 +1,169 @@
+function opsNav() {
+  if (!m?.role) return "";
+  const links = {
+    reviewer: "Review",
+    journals: "Journals",
+    batches: "Batches",
+  };
+  if (m.role !== "reviewer")
+    Object.assign(links, { projects: "Project tools", slack: "Slack DMs" });
+  if (m.role === "admin")
+    Object.assign(links, {
+      mcp: "MCP",
+      operations: "Shop tools",
+      ...(m.owner ? { budget: "Budget" } : {}),
+    });
+  return `<div class=ops>${Object.entries(links)
+    .map(
+      ([k, label]) =>
+        `<a href="/${k === "reviewer" ? k : "admin/" + k}" class="${page.endsWith(k) ? "here" : ""}">${label}</a>`,
+    )
+    .join("")}</div>`;
+}
+const selectId = (k, label, rows) =>
+  `<label>${label}<select name="${k}" required>${rows.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join("")}</select></label>`;
+const area = (k, label) =>
+  `<label>${label}<textarea name="${k}" required></textarea></label>`;
+function journal(j) {
+  return panel(
+    `<b>${esc(j.title)}</b> · ${when(j.at)} · ${j.status}<p class=note>${esc(j.body)}</p>${j.images.map((v, i) => `<a href="${esc(v)}" target="_blank" rel="noreferrer">Image ${i + 1} ↗</a> `).join("")}<p>${esc(j.feedback)}</p>${m.role && j.uid !== m.uid && j.status === "pending" ? form("ops/journalReview", choice("status", ["approved", "rejected", "fraud"]) + field("feedback", "Feedback"), "Review journal", j.id) : ""}`,
+  );
+}
+function diary() {
+  const x = d.extra;
+  return `<h2>Build journal</h2>${
+    d.ships.length
+      ? form(
+          "ops/journal",
+          selectId(
+            "project",
+            "Project",
+            d.ships.map((s) => [s.id, s.title + " · week " + s.week]),
+          ) +
+            area("body", "What did you learn?") +
+            field("images", "Image URLs, space separated", "text", "", ""),
+          "Publish entry",
+        )
+      : "Ship an update to start a journal."
+  }
+ ${map(
+   x.journals.filter((j) => j.uid === m.uid),
+   journal,
+ )}
+ <h3>Slack preferences</h3>${x.stopped ? "Outreach permanently disabled." : form("ops/stop", "", "Permanently stop welcome and campaign DMs")}<small>Review results are still sent when Slack is enabled.</small>`;
+}
+function batches() {
+  const x = d.extra;
+  return `<h1>Batches</h1>${
+    m.role === "reviewer"
+      ? ""
+      : panel(
+          `<h3>Assign pending work</h3>${form(
+            "ops/batch",
+            field("name", "Batch name") +
+              field("assignee", "Reviewer email", "email") +
+              `<div class=list>${map(
+                d.queue.filter((s) => s.status === "pending"),
+                (s) =>
+                  `<label><input type=checkbox name=pick value="${s.id}"> ${esc(s.title)} · week ${s.week}</label>`,
+              )}</div>`,
+            "Assign batch",
+          )}`,
+        )
+  }
+ ${map(x.batches, (v) =>
+   panel(
+     `<h3>${esc(v.name)} · ${v.closed ? "Closed" : "Active"}</h3>${esc(v.assignee)} · ${v.ids.length} submissions${!v.closed && m.role !== "reviewer" ? form("ops/closeBatch", "", "Close batch", v.id) : ""}${
+       !v.closed
+         ? map(
+             d.queue.filter(
+               (s) => s.status === "pending" && v.ids.includes(s.id),
+             ),
+             review,
+           )
+         : ""
+     }`,
+   ),
+ )}`;
+}
+function projects() {
+  const x = d.extra;
+  return `<h1>Project tools</h1><input id=lookup placeholder="Search project ID, title, user ID, email or Slack ID">
+ <h2>Projects</h2>${map(d.queue, (s) => {
+   const p = x.projects.find((v) => v.id === s.id);
+   return `<details data-match="${esc(s.id + " " + s.title + " " + s.uid)}"><summary>${esc(s.title)} · ${esc(p?.check || "unchecked")}</summary>Project ${s.id} · owner ${esc(s.uid)}
+ ${ship(s)}${form("ops/team", field("members", "Member IDs, comma separated", "text", p?.members.join(", ") || s.uid, "") + choice("check", [...new Set([p?.check || "unchecked", "unchecked", "clear", "flagged"])]) + field("notes", "Double-dip evidence", "text", p?.notes, ""), "Save project", s.id)}</details>`;
+ })}
+ <h2>People</h2>${map(d.directory, (u) => `<details data-match="${esc([u.email, u.uid, u.slack].join(" "))}"><summary>${esc(u.email)}</summary>${esc(u.uid)} · ${esc(u.slack)} ${m.role === "admin" ? `<button data-export="${esc(u.uid)}">Export stake ledger</button>` : ""}</details>`)}`;
+}
+function outreach() {
+  const x = d.extra;
+  return `<h1>Slack DMs</h1>${x.enabled ? "Delivery runs every 15 minutes." : panel("Outreach is off. Configure the four Slack settings in the setup guide.")}
+ <p>Use {name} for the Slack ID and {stakes} for the current balance. Opt-outs are permanent except for review results.</p>
+ ${x.enabled ? form("ops/campaign", field("name", "Campaign name") + choice("audience", ["never started", "shipped", "all", "individual"]) + field("slack", "Individual Slack ID", "text", "", "") + area("body", "Message"), "Queue DMs") : ""}
+ ${map(x.campaigns, (v) => panel(`<b>${esc(v.name)}</b> · ${esc(v.audience)} · ${when(v.at)}<p>${esc(v.body)}</p>${esc(JSON.stringify(v.counts))}${v.stopped ? " Stopped" : form("ops/halt", "", "Stop campaign", v.id)}`))}`;
+}
+function agents() {
+  const base = location.origin;
+  return `<h1>Connect an agent</h1><p>Use Streamable HTTP. Register the client callback in MCP_REDIRECTS first. Start with whoami and read before changing anything.</p>
+ <pre>${esc("claude mcp add commitment --transport http " + base + "/api/mcp")}\n${esc(JSON.stringify({ mcpServers: { commitment: { type: "http", url: base + "/api/mcp" } } }, null, 2))}</pre>
+ ${["/api/mcp", "/.well-known/oauth-protected-resource/api/mcp", "/.well-known/oauth-authorization-server", "/oauth/authorize", "/api/oauth/token"].map((path) => `<p><code>${esc(base + path)}</code></p>`).join("")}
+ <h2>Manual access</h2>${form("ops/mint", field("name", "Token name") + field("days", "Days (1–90)", "number", 30) + "<label>Allow admin:write<input type=checkbox name=write></label>", "Mint token")}
+ ${map(d.extra.tokens, (t) => panel(`${esc(t.name)} · ${esc(t.uid)} · ${t.write ? "read + write" : "read"} · expires ${when(t.expires)}${form("ops/revoke", "", "Revoke", t.id)}`))}`;
+}
+function consent() {
+  const b = new URLSearchParams(location.search);
+  if (!m)
+    return panel(
+      '<h2>Connect Commitment</h2><a href="/auth/hackclub/start" id=resume>Sign in with Hack Club →</a>',
+    );
+  if (m.role !== "admin") return "Administrator access required.";
+  return panel(`<h2>Allow this agent?</h2><p>Callback: <code>${esc(b.get("redirect_uri"))}</code></p><p>Client: ${esc(b.get("client_id"))}</p>Approving grants access to maker contact details, projects and orders${m.owner ? " and budget information" : ""}. Only approve a client you trust.
+ ${form("oauth/approve", b.get("scope")?.split(" ").includes("admin:write") ? "<label>Allow shop changes and permitted owner actions<input type=checkbox name=write></label>" : "", "Approve access")}<a href="/">Cancel</a>`);
+}
+function consoleTools(budget) {
+  const list = budget
+    ? "get_budget_overview list_budget_entries add_budget_entry set_budget_entry_category set_budget_entry_excluded delete_manual_budget_entry set_budget_order_excluded sync_budget"
+    : "list_shop_items list_shop_orders list_shop_pricing list_shop_categories get_shop_order list_passport_orders get_passport_order update_shop_item set_shop_item_active set_shop_item_pinned set_shop_item_region_price set_shop_item_region_prices set_shop_item_region_cost set_shop_item_cost bulk_update_shop_prices rename_shop_category adjust_shop_item_stock" +
+      (m.owner ? " delete_shop_item refund_shop_order" : "");
+  return `<h1>${budget ? "Budget" : "Shop tools"}</h1>${budget ? panel(`Manual and imported entries · $${(d.extra.budget.manualAndSyncedCents / 100).toFixed(2)}<br>Orders · $${(d.extra.budget.orderCents / 100).toFixed(2)}<br>Missing costs · ${d.extra.budget.flagged.length}`) : map(d.extra.inventory, (i) => `<p>${esc(i.name)} · ${i.id} · ${i.active === false ? "Hidden" : "Visible"} · ${i.stock} left</p>`)}
+ ${panel(`<h3>Run operation</h3><p>${budget ? 'Example: {"dollars":25,"category":"shipping"}' : 'Example: {"id":"item-id","region":"in","price":20}'}</p>${form("ops/tool", choice("tool", list.split(" ")) + "<label>JSON arguments<textarea name=args>{}</textarea></label>", "Run")}`)}`;
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "lookup")
+    document
+      .querySelectorAll("[data-match]")
+      .forEach(
+        (v) =>
+          (v.hidden = !v.dataset.match
+            .toLowerCase()
+            .includes(e.target.value.toLowerCase())),
+      );
+});
+document.addEventListener("click", (e) => {
+  if (e.target.id === "resume")
+    sessionStorage.setItem("resume", location.search);
+  const uid = e.target.dataset.export;
+  if (!uid) return;
+  const csv = [
+    "at,amount,reason",
+    ...d.entries
+      .filter((x) => x.uid === uid)
+      .map((x) =>
+        [
+          new Date(x.at).toISOString(),
+          x.delta,
+          "\"'" + x.reason.replaceAll('"', '""') + '"',
+        ].join(","),
+      ),
+  ].join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "stakes.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
 const $ = (s) => document.querySelector(s),
   page = location.pathname.slice(1),
   esc = (s) =>
@@ -32,6 +198,28 @@ async function load() {
     $("#login").textContent = "Dashboard";
   }
   if (!page) return;
+  if (page === "dashboard" && m && sessionStorage.getItem("resume")) {
+    const search = sessionStorage.getItem("resume");
+    sessionStorage.removeItem("resume");
+    return location.replace("/oauth/authorize" + search);
+  }
+  if (page === "oauth/authorize") {
+    $("#home").hidden = true;
+    $("#app").hidden = false;
+    $("#app").innerHTML = consent();
+    return;
+  }
+  if (page === "organiser") return location.replace("/admin/batches");
+  if (page.startsWith("admin/")) {
+    const part = page.split("/")[1];
+    if (
+      !m?.role ||
+      (m.role === "reviewer" && !["batches", "journals"].includes(part)) ||
+      (["operations", "mcp", "budget"].includes(part) && m.role !== "admin") ||
+      (part === "budget" && !m.owner)
+    )
+      return location.replace("/");
+  }
   if (
     (page === "admin" && m?.role !== "admin") ||
     (page === "reviewer" && !m?.role) ||
@@ -42,7 +230,24 @@ async function load() {
   $("#app").hidden = false;
   $("#app").innerHTML =
     `<div class=row><a href="/">← Home</a>${m ? `<a href="/dashboard">${esc(m.email)}</a> · ${m.balance} stakes ${m.role ? '<a href="/reviewer">Reviews</a>' : ""}${m.role === "admin" ? '<a href="/admin">Admin</a>' : ""}${form("logout", "", "Sign out")}` : ""}</div>` +
-    ({ dashboard, shop, admin, reviewer: reviews }[page] || shop)();
+    opsNav() +
+    (
+      {
+        dashboard,
+        shop,
+        admin,
+        reviewer: reviews,
+        "admin/batches": batches,
+        "admin/projects": projects,
+        "admin/slack": outreach,
+        "admin/journals": () =>
+          "<h1>Journal reviews</h1>" + map(d.extra.journals, journal),
+        "admin/mcp": agents,
+        "admin/operations": () => consoleTools(false),
+        "admin/budget": () => consoleTools(true),
+      }[page] || shop
+    )() +
+    (page === "dashboard" ? diary() : "");
 }
 function ship(s) {
   return `<span class=pill>Week ${s.week} · ${s.status}</span><h3>${esc(s.title)}</h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open project ↗</a><p class=note>${esc(s.notes)}</p><p>${s.cap}h tracked across all projects · ${s.hours}h approved</p><p>${esc(s.feedback)}</p>`;
@@ -63,10 +268,10 @@ function dashboard() {
  ${panel(`<h2>${active ? "Week " + d.week : d.week > 12 ? "Event ended" : d.cfg.start ? "Starts " + d.cfg.start + " UTC" : "Waiting for kickoff"}</h2>
  <p>${m.linked ? "Hackatime connected." : "Hackatime is optional until you ship."} <a href="/auth/hackatime/start">${m.linked ? "Reconnect" : "Connect Hackatime"} ↗</a></p>
  ${submitted ? "Weekly update received." : active && m.linked ? form("ship", field("title", "Project") + field("url", "Public project link", "url") + "<label>What changed? Include Hackatime project names and hours.<textarea name=notes required maxlength=3000></textarea></label>", "Ship update") : ""}`)}
- <h2>My ships</h2>${map(d.ships, (s) => panel(ship(s)))}<h2>Stake history</h2>${history(d.ledger)}<h2>Orders</h2>${map(d.orders, (o) => `<p>${esc(o.name)} · ${o.price} stakes · ${o.status}</p>`)}`;
+ <h2>My ships</h2>${map(d.ships, (s) => panel(ship(s)))}<h2>Stake history</h2>${history(d.ledger)}<h2>Orders</h2>${map(d.orders, (o) => `<p>${esc(o.name)} · ${o.price} stakes · ${o.status} ${o.shipments?.map((v) => `<a target="_blank" rel="noreferrer" href="${esc(v.tracking)}">${esc(v.carrier)}</a>`).join(" ")}</p>`)}`;
 }
 function shop() {
-  return `<h1>Prize shop</h1><p>Choose one grand prize after 12 qualifying weeks. Stock opens when funding is confirmed.</p>
+  return `<h1>Prize shop</h1>${m ? form("ops/region", choice("region", [...new Set([d.extra.region, "us", "ca", "gb", "eu", "in", "au", "other"])]), "Apply region") : ""}<p>Choose one grand prize after 12 qualifying weeks. Stock opens when funding is confirmed.</p>
 <div class=grid>${map(d.items, (i) =>
     panel(`${i.image ? `<img class=product src="${esc(i.image)}" alt="">` : `<img class="product icon" alt="" src="/${i.name === "iPad" ? "tablet" : i.name === "Nintendo Switch" ? "gamepad-2" : i.grand ? "laptop" : "gift"}.svg">`}
 <h3>${esc(i.name)}</h3>${i.grand ? "<span class=pill>Grand prize</span> " : ""}${i.price} stakes · ${i.stock ? i.stock + " left" : "Unavailable"}
@@ -122,9 +327,9 @@ ${map(
       review,
     )}</details>`,
 )}
-<h2 id=Staff>Staff</h2>${m.owner ? form("role", field("handle", "Email or Slack ID") + choice("role", ["reviewer", "admin", "remove"]), "Update role") : ""}${map(d.roles, (x) => `<p>${esc(x.handle)} · ${x.role}</p>`)}
-<h2 id=Shop>Inventory</h2>${item()}${map(d.items, item)}<h3>Suggestions</h3>${map(d.ideas, (x) => `<p>${esc(x.idea)}</p>`)}
-<h2 id=Orders>Orders</h2>${map(d.sales, (x) => panel(`${esc(x.email)} · ${esc(x.name)} · ${x.price} stakes · ${when(x.at)} · ${x.status}${x.status === "pending" ? form("fulfill", "", "Mark fulfilled", x.id) : ""}`))}
+<h2 id=Staff>Staff</h2>${m.owner ? form("role", field("handle", "Email or Slack ID") + choice("role", ["reviewer", "organiser", "admin", "remove"]), "Update role") : ""}${map(d.roles, (x) => `<p>${esc(x.handle)} · ${x.role}</p>`)}
+<h2 id=Shop>Inventory</h2>${item()}${map(d.extra.inventory, item)}<h3>Suggestions</h3>${map(d.ideas, (x) => `<p>${esc(x.idea)}</p>`)}
+<h2 id=Orders>Orders</h2>${map(d.sales, (x) => panel(`${esc(x.email)} · ${esc(x.name)} · ${x.price} stakes · ${when(x.at)} · ${x.status}${form("tracking", field("carrier", "Carrier") + field("tracking", "Tracking link", "url"), "Add shipment", x.id)}${x.status === "pending" ? form("fulfill", "", "Mark fulfilled", x.id) : ""}`))}
 <h2 id=Decisions>Staff activity</h2>${map(d.audit, (x) => `<p>${when(x.at)} · ${esc(x.actor)} · ${x.action} · ${esc(x.target)} · ${esc(x.detail)}</p>`)}`;
 }
 document.addEventListener("input", (e) => {
@@ -144,9 +349,21 @@ document.addEventListener("submit", async (e) => {
     a = f.dataset.action,
     b = Object.fromEntries(new FormData(f));
   if (
-    ["buy", "rollback", "fulfill", "race", "review", "adjust", "role"].includes(
-      a,
-    ) &&
+    [
+      "ops/tool",
+      "ops/stop",
+      "ops/campaign",
+      "ops/revoke",
+      "ops/mint",
+      "ops/team",
+      "buy",
+      "rollback",
+      "fulfill",
+      "race",
+      "review",
+      "adjust",
+      "role",
+    ].includes(a) &&
     !confirm(f.querySelector("button").textContent + "?")
   )
     return;
@@ -162,6 +379,17 @@ document.addEventListener("submit", async (e) => {
       b.image = c.toDataURL("image/webp", 0.8);
     }
     delete b.photo;
+    if (a === "ops/batch") b.ships = new FormData(f).getAll("pick").join(",");
+    if (a === "ops/journal") f.dataset.id = b.project;
+    if (a === "oauth/approve") {
+      const write = !!b.write;
+      Object.assign(
+        b,
+        Object.fromEntries(new URLSearchParams(location.search)),
+        { write },
+      );
+    }
+
     const r = await fetch("/api/" + a, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -169,7 +397,20 @@ document.addEventListener("submit", async (e) => {
     });
     if (!r.ok) throw Error((await r.json()).error);
     if (a === "logout") return location.assign("/");
+    const result = await r.json();
+    if (a === "oauth/approve") return location.assign(result.url);
     await load();
+    if (a === "ops/tool" || a === "ops/mint") {
+      const dialog = document.createElement("dialog");
+      dialog.innerHTML = "<button>Close</button><pre></pre>";
+      dialog.querySelector("pre").textContent = result.token
+        ? "Copy once and store securely. Never post in chat.\n" + result.token
+        : JSON.stringify(result, null, 2);
+      dialog.querySelector("button").onclick = () => dialog.close();
+      dialog.onclose = () => dialog.remove();
+      document.body.append(dialog);
+      dialog.showModal();
+    }
     notice("Saved ✓");
   } catch (err) {
     notice(err.message);

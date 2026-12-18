@@ -1,3 +1,5 @@
+Upgrading? Read [UPGRADE.md](UPGRADE.md) first.
+
 # Commitment
 
 12 weekly updates for teen makers. A Cloudflare Worker serves the site and a single SQLite-backed Durable Object stores this event. No separate D1 setup, Pages Functions, password, GitHub Actions or build step.

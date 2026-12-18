@@ -1,3 +1,5 @@
+import { context, operation, extraState, slack } from "./ops.js";
+import { authorize } from "./oauth.js";
 const hc = "https://auth.hackclub.com",
   ht = "https://hackatime.hackclub.com",
   day = 86400000;
@@ -34,6 +36,7 @@ export class App {
     this.env = env;
     for (const s of [
       "users(uid text primary key,email text,slack text,ht text unique)",
+      "extra(kind text,k text,data text,primary key(kind,k))",
       "roles(handle text primary key,role text)",
       "sessions(sid text primary key,uid text,expires integer,token text)",
       "states(nonce text primary key,kind text,sid text,expires integer)",
@@ -102,7 +105,15 @@ export class App {
           user.slack,
         )?.role;
     const admin = role === "admin",
-      staff = admin || role === "reviewer";
+      staff = admin || role === "reviewer" || role === "organiser";
+    const c = context(this, user, role, owner);
+    if (
+      p.startsWith("/api/oauth/") ||
+      p === "/api/mcp" ||
+      p.startsWith("/.well-known/")
+    )
+      return await authorize(c, req);
+    if (p === "/api/slack") return await slack(c, req);
     if (p.startsWith("/auth/")) {
       const [, , kind, action] = p.split("/"),
         time = kind === "hackatime";
@@ -196,7 +207,8 @@ export class App {
       }
       const a = data.identity;
       check(a?.id && a.primary_email, "Allow email access to sign in");
-      const fresh = id();
+      const fresh = id(),
+        first = !one("select uid from users where uid=?", String(a.id));
       tx(() => {
         q(
           "insert into users(uid,email,slack) values(?,?,?) on conflict(uid) do update set email=excluded.email,slack=excluded.slack",
@@ -212,6 +224,13 @@ export class App {
           now + 7 * day,
         );
       });
+      if (first)
+        c.enqueue(
+          one("select * from users where uid=?", String(a.id)),
+          env.WELCOME_DM ||
+            "Welcome to Commitment! Connect Hackatime in your dashboard before shipping.",
+          "welcome",
+        );
       return go("/dashboard", cookie("session", fresh, 604800));
     }
     const cfg = one("select * from config"),
@@ -227,7 +246,7 @@ export class App {
     const json = (x) =>
       Response.json(x, { headers: { "Cache-Control": "private,no-store" } });
     if (p === "/api/state") {
-      const result = { cfg, week, items: q("select * from items") };
+      const result = { cfg, week, items: c.catalogue() };
       if (uid)
         Object.assign(result, {
           me: {
@@ -256,6 +275,7 @@ export class App {
             Math.min(now, cfg.finish),
           ),
         });
+      if (c.org) result.directory = q("select uid,email,slack from users");
       if (admin)
         Object.assign(result, {
           users: q("select uid,email,slack from users"),
@@ -267,6 +287,26 @@ export class App {
           audit: q("select * from audit order by rowid desc"),
           entries: q("select * from ledger order by at desc"),
         });
+      if (uid) {
+        result.extra = extraState(c);
+        for (const o of result.orders)
+          o.shipments = c.get("purchase", o.id)?.shipments || [];
+      }
+      if (admin)
+        for (const o of result.sales)
+          o.shipments = c.get("purchase", o.id)?.shipments || [];
+      if (role === "reviewer")
+        result.queue = result.queue.filter(
+          (s) =>
+            !c
+              .all("batch")
+              .some(
+                (v) =>
+                  !v.closed &&
+                  v.assignee !== user.email &&
+                  v.ids.includes(s.id),
+              ),
+        );
       return json(result);
     }
     check(
@@ -310,9 +350,28 @@ export class App {
       );
     const credit = (x, n, r) =>
       q("insert into ledger values(?,?,?,?)", x, n, r, now);
+    if (act.startsWith("ops/"))
+      return json(
+        await operation(c, { act: act.slice(4), b, target, str, log, num }),
+      );
     if (act === "logout") {
       q("delete from sessions where sid=?", sid);
       return go("/", cookie("session", "", 0));
+    }
+    if (act === "tracking") {
+      check(admin && one("select id from orders where id=?", target));
+      const v = c.get("purchase", target) || { id: target };
+      const shipment = {
+        at: now,
+        tracking: link("tracking"),
+        carrier: str("carrier"),
+      };
+      c.put("purchase", {
+        ...v,
+        shipments: [...(v.shipments || []), shipment],
+      });
+      log("Shipment added");
+      return json({ ok: true });
     }
     if (act === "ship") {
       check(
@@ -351,7 +410,7 @@ export class App {
         return;
       }
       if (act === "buy") {
-        const item = one("select * from items where id=?", target);
+        const item = c.catalogue().find((x) => x.id === target);
         check(
           item?.stock > 0 && balance(uid) >= item.price,
           "Unavailable or insufficient stakes",
@@ -359,13 +418,26 @@ export class App {
         if (item.grand)
           check(
             totals(uid).weeks === 12 &&
-              !one("select id from orders where uid=? and grand=1", uid),
+              !one(
+                "select id from orders where uid=? and grand=1 and status<>'refunded'",
+                uid,
+              ),
             "One grand prize after 12 qualifying weeks",
           );
+        const orderId = id(),
+          v = c.get("meta", target),
+          region = c.get("region", uid)?.value || "other";
+        c.put("purchase", {
+          id: orderId,
+          item: target,
+          region,
+          cost: v?.regions?.[region]?.cost ?? v?.cost,
+          passport: !!v?.passport,
+        });
         q("update items set stock=stock-1 where id=?", target);
         q(
           "insert into orders values(?,?,?,?,?,'pending',?)",
-          id(),
+          orderId,
           uid,
           item.name,
           item.price,
@@ -378,7 +450,24 @@ export class App {
       check(staff);
       if (act === "review" || act === "rollback") {
         const s = one("select * from ships where id=?", target);
-        check(s && s.uid !== uid, "Cannot review your own ship");
+        if (role === "reviewer")
+          check(
+            !c
+              .all("batch")
+              .some(
+                (v) =>
+                  !v.closed &&
+                  v.assignee !== user.email &&
+                  v.ids.includes(target),
+              ),
+            "Assigned to another reviewer",
+          );
+        check(
+          !c.get("project", target)?.members.includes(uid) &&
+            s &&
+            s.uid !== uid,
+          "Cannot review your own ship",
+        );
         if (act === "rollback") {
           check(admin && s.status !== "pending");
           if (s.hours) credit(s.uid, -s.hours, "Rollback · " + s.title);
@@ -401,6 +490,14 @@ export class App {
           target,
         );
         if (hours) credit(s.uid, hours, "Week " + s.week + " · " + s.title);
+        c.enqueue(
+          one("select * from users where uid=?", s.uid),
+          "Week " +
+            s.week +
+            " review: " +
+            status +
+            ". See your dashboard for feedback.",
+        );
         log(status + " " + hours + "h · " + b.feedback);
         return;
       }
@@ -412,7 +509,7 @@ export class App {
             key = h.includes("@") ? h.toLowerCase() : h.toUpperCase();
           check(
             /^[^\s@]+@[^\s@]+$|^U[A-Z0-9]{6,}$/.test(key) &&
-              ["admin", "reviewer", "remove"].includes(b.role),
+              ["admin", "organiser", "reviewer", "remove"].includes(b.role),
             "Check email or Slack ID",
           );
           q("delete from roles where handle=?", key);
