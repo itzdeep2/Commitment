@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Commitment · Hack Club</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="/rad_skater_dino.png" />
+    <script defer src="/ui.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="https://hackclub.com/"
+        ><img class="flag" src="/flag.svg" alt="Hack Club"
+      /></a>
+      <nav>
+        <a href="/">Home</a><a href="/#how">How it works</a
+        ><a href="/shop">Shop</a
+        ><a id="login" class="btn" href="/auth/hackclub/start">Sign in ↗</a>
+      </nav>
+    </header>
+    <main id="home">
+      <section class="hero">
+        <div class="copy">
+          <div class="scribble">New year, new side project?</div>
+          <h1>Commitment</h1>
+          <h2>12 weeks. 10 hours a week.<br /><mark>Ship every week.</mark></h2>
+          <p>
+            Pick a project you’ve been meaning to finish. Build it alongside
+            other teen makers and earn stakes for every approved hour.
+          </p>
+          <div class="row">
+            <a
+              class="btn primary"
+              href="https://rsvp.hackclub.community/commitment"
+              >Count me in ↗</a
+            ><a
+              class="btn"
+              href="https://hackclub.enterprise.slack.com/archives/C0CPFSMESA2"
+              >#commitment</a
+            >
+          </div>
+          <p class="small">Help us reach 200 RSVPs by December 31, 2026.</p>
+        </div>
+        <div class="art">
+          <div class="sun"></div>
+          <img
+            src="/rad_skater_dino.png"
+            alt="Skateboarding Hack Club dinosaur"
+          /><span>✦</span><span>✧</span>
+        </div>
+      </section>
+      <section class="paper" id="how">
+        <h2>The weekly routine</h2>
+        <div class="grid">
+          <article>
+            <b>01 / Build</b>
+            <p>
+              Connect Hackatime before your first ship. Log 10 hours of work
+              each week.
+            </p>
+          </article>
+          <article>
+            <b>02 / Ship</b>
+            <p>
+              Share a link and show what changed. A reviewer checks your update
+              and hours.
+            </p>
+          </article>
+          <article>
+            <b>03 / Repeat</b>
+            <p>
+              Spend stakes in the shop. At 45 approved hours you qualify for a
+              Certificate of Dedication.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section class="finish">
+        <img src="/Robertrover811_dino_rocket.png" alt="" />
+        <div>
+          <div class="scribble">At the finish line</div>
+          <h2>12 for 12? Pick one.</h2>
+          <p>
+            An iPad, a Nintendo Switch or $500 toward a Framework or another
+            laptop. Got a better idea? Suggest it in the shop.
+          </p>
+          <a href="/shop" class="btn primary">Explore the shop →</a>
+          <p class="small">Proposed prizes depend on approval and funding.</p>
+        </div>
+      </section>
+    </main>
+    <main hidden id="app"></main>
+    <footer>
+      Made by Dhritideep Pathak · A community YSWS at
+      <a href="https://hackclub.com/">Hack Club</a> ·
+      <a href="https://rawr.hackclub.com/">Dino artists</a>
+    </footer>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

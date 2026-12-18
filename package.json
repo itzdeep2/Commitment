@@ -1,0 +1,10 @@
+{
+  "name": "commitment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test.js",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy"
+  }
+}
