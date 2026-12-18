@@ -1,5 +1,158 @@
+const hidden = (name, value) =>
+  `<input type=hidden name="${name}" value="${esc(value)}">`;
+const action = (mode, body, label, id) =>
+  form("maker", hidden("mode", mode) + body, label, id);
+const hours = (n) => (n / 3600).toFixed(2) + " h";
+const upload = () =>
+  field(
+    "photo",
+    "Upload image",
+    "file",
+    "",
+    'accept="image/png,image/jpeg,image/webp"',
+  ) + '<img class=thumb hidden alt="Selected image preview">';
+function buildEditor(p = {}) {
+  const sources = d.maker.ht?.projects || [];
+  return action(
+    "build",
+    field("title", "Project name", "text", p.title) +
+      `<label>Description<textarea name=description maxlength=2000 required>${esc(p.description)}</textarea></label>` +
+      upload() +
+      `<fieldset><legend>Hackatime projects · select all that apply</legend>${sources.length ? sources.map((v) => `<label class=pick><input type=checkbox name=source value="${esc(v.name)}" ${p.sources?.includes(v.name) ? "checked" : ""}>${esc(v.name)} <strong>${hours(v.seconds)}</strong></label>`).join("") : "Connect Hackatime to link activity. You can save a project now."}</fieldset>`,
+    "Save project",
+    p.id,
+  );
+}
+function certificatePanel() {
+  const cert = d.maker.cert,
+    remaining = 40 - m.hours;
+  return panel(`<div class=scribble>Certificate of Dedication</div>
+ <p>${remaining > 0 ? remaining + " more approved hours needed." : "You reached 40 approved hours."} Tracked time and shop spending don’t change this total.</p>
+ ${cert?.valid ? `<h3>${esc(cert.name)}</h3><a class=btn target="_blank" href="/verify/${cert.code}">View certificate & print ↗</a>` : ""}
+ <details><summary>${cert ? "Edit certificate name · " + (3 - cert.changes) + " changes left" : "Set your certificate name"}</summary><p>Your chosen name becomes public to anyone with the verification link once you qualify. You can change it three times after saving.</p>
+ ${cert?.changes === 3 ? "No name changes left." : action("name", field("name", "Name for certificate", "text", cert?.name), "Save public name")}</details>`);
+}
+function studio(active, submitted) {
+  const { ht, builds, open, syncFailed } = d.maker;
+  const source = ht?.projects || [];
+  const linked = builds.filter((v) => v.sources.length);
+  const gate = `<div class=row><span class=locked tabindex=0><button disabled>Submit project</button><span role=tooltip>Submissions aren’t open yet. Join #commitment on Slack for updates.</span></span><a class=slack href="https://hackclub.enterprise.slack.com/archives/C0CPFSMESA2"><img width=20 src="/slack.svg" alt=""> Join #commitment ↗</a></div>`;
+  return `<div class="row split"><h2>My projects</h2><button data-popup="build">＋ New project</button></div>
+ ${panel(`<div class="row split"><b>Hackatime</b><a href="/auth/hackatime/start">${m.linked ? "Reconnect" : "Connect Hackatime"} ↗</a></div>
+ ${syncFailed ? "<p>Sync failed. Showing the last saved list. Try refresh or reconnect.</p>" : ""}
+ ${m.linked ? form("refresh", "", "Refresh hours") : "<p>Optional until you submit a project.</p>"}
+ ${ht ? `<details open><summary>${source.length} projects · lifetime totals · updated ${when(ht.at)}</summary>${map(source, (x) => `<div class="row split"><span>${esc(x.name)}</span><strong>${hours(x.seconds)}</strong></div>`)}</details>` : ""}`)}
+ <div class=builds>${builds
+   .map((v) =>
+     panel(`${v.image ? `<img class=product src="${esc(v.image)}" alt="">` : ""}<h3>${esc(v.title)}</h3><p class=note>${esc(v.description)}</p>
+ <p>${esc(v.sources.join(", ") || "No linked activity")} · ${hours(source.filter((x) => v.sources.includes(x.name)).reduce((sum, x) => sum + x.seconds, 0))} lifetime</p>
+ <div class=row><button data-popup=build data-ref="${v.id}">Edit</button><a data-log="${v.id}" href="#journal">Write devlog ↓</a></div>`),
+   )
+   .join("")}</div>
+ ${panel(`<h3>${active ? "Week " + d.week : d.week > 12 ? "Event ended" : d.cfg.start ? "Starts " + d.cfg.start + " UTC" : "Waiting for kickoff"}</h3>
+ ${
+   !open
+     ? gate
+     : submitted
+       ? "Weekly update received."
+       : !active
+         ? "No active week."
+         : !m.linked || !linked.length
+           ? "Connect Hackatime and link a project to submit."
+           : form(
+               "ship",
+               selectId(
+                 "project",
+                 "Project",
+                 linked.map((x) => [x.id, x.title]),
+               ) +
+                 field("url", "Public project link", "url") +
+                 area("notes", "What changed this week?"),
+               "Submit project",
+             )
+ }`)}
+ ${certificatePanel()}`;
+}
+function activity(rows) {
+  return map(rows, (x) => {
+    const s = d.queue.find((v) => v.id === x.target);
+    return `<details data-match="${esc([x.actor, x.target, x.detail, s?.title, x.action].join(" "))}"><summary>${esc(s?.title || x.target)} · ${esc(x.action)} · ${esc(x.actor)} · ${when(x.at)}</summary><p class=note>${esc(x.detail)}</p>${s && m.role === "admin" && s.status !== "pending" && x.action === "review" && d.maker.decisions.find((y) => y.target === s.id)?.seq === x.seq ? form("rollback", field("reason", "Reason"), "Roll back decision", s.id) : ""}</details>`;
+  });
+}
+function metrics() {
+  return `<div class=meters>${[
+    ["Makers", d.users.length],
+    ["In review", d.queue.filter((x) => x.status === "pending").length],
+    ["Fraud review", d.queue.filter((x) => x.status === "fraud").length],
+    ["To fulfill", d.sales.filter((x) => x.status === "pending").length],
+  ]
+    .map(([label, n]) => `<div><b>${n}</b><br>${label}</div>`)
+    .join("")}</div>
+ <div class=row><button data-popup=item>＋ Add item</button><button data-popup=person>＋ Add maker</button><button data-popup=project>＋ Add project</button><button data-popup=order>＋ Record order</button></div>
+ ${m.owner ? action("gate", hidden("open", d.maker.open ? "no" : "yes"), d.maker.open ? "Close submissions" : "Open submissions") : ""}`;
+}
+function popup(kind, id) {
+  const users = () =>
+    selectId(
+      "person",
+      "Maker",
+      d.users.map((x) => [x.uid, x.email]),
+    );
+  const body =
+    kind === "build"
+      ? buildEditor(d.maker.builds.find((v) => v.id === id))
+      : kind === "item"
+        ? item(d.extra.inventory.find((i) => i.id === id))
+        : kind === "person"
+          ? action(
+              "invite",
+              field("email", "Maker email", "email"),
+              "Pre-register maker",
+            )
+          : kind === "project"
+            ? action(
+                "assist",
+                users() +
+                  field("title", "Project name") +
+                  area("description", "Description"),
+                "Create draft",
+              )
+            : action(
+                "order",
+                users() +
+                  selectId(
+                    "item",
+                    "Available item",
+                    d.extra.inventory
+                      .filter((i) => i.stock)
+                      .map((x) => [x.id, x.name]),
+                  ) +
+                  field("reason", "Maker request reference"),
+                "Charge stakes and order",
+              );
+  const el = document.createElement("dialog");
+  el.className = "editor";
+  el.innerHTML = `<button class=close aria-label=Close>×</button><h2>${{ build: "Project", item: "Shop item", person: "Pre-register for first sign-in", order: "Order for a maker", project: "Project for a maker" }[kind]}</h2>${body}`;
+  document.body.append(el);
+  el.querySelector(".close").onclick = () => el.close();
+  el.onclose = () => el.remove();
+  el.showModal();
+}
+document.addEventListener("click", (e) => {
+  const { popup: kind, ref, log } = e.target.dataset;
+  if (kind) popup(kind, ref);
+  if (log) $("#journal select").value = log;
+});
+document.addEventListener("change", (e) => {
+  if (e.target.name === "photo" && e.target.files.length) {
+    const thumb = e.target.form.querySelector(".thumb");
+    thumb.src = URL.createObjectURL(e.target.files[0]);
+    thumb.hidden = false;
+  }
+});
+
 function opsNav() {
-  if (!m?.role) return "";
+  if (!m?.role || page === "dashboard" || page === "shop") return "";
   const links = {
     reviewer: "Review",
     journals: "Journals",
@@ -31,26 +184,25 @@ function journal(j) {
 }
 function diary() {
   const x = d.extra;
-  return `<h2>Build journal</h2>${
-    d.ships.length
+  return `<section id=journal><h2>Devlogs</h2>${
+    d.maker.builds.length + d.ships.length
       ? form(
           "ops/journal",
-          selectId(
-            "project",
-            "Project",
-            d.ships.map((s) => [s.id, s.title + " · week " + s.week]),
-          ) +
+          selectId("project", "Project", [
+            ...d.maker.builds.map((x) => [x.id, x.title]),
+            ...d.ships.map((s) => [s.id, s.title + " · week " + s.week]),
+          ]) +
             area("body", "What did you learn?") +
             field("images", "Image URLs, space separated", "text", "", ""),
           "Publish entry",
         )
-      : "Ship an update to start a journal."
+      : "Create a project to start your devlog."
   }
  ${map(
    x.journals.filter((j) => j.uid === m.uid),
    journal,
  )}
- <h3>Slack preferences</h3>${x.stopped ? "Outreach permanently disabled." : form("ops/stop", "", "Permanently stop welcome and campaign DMs")}<small>Review results are still sent when Slack is enabled.</small>`;
+ </section><h3>Slack preferences</h3>${x.stopped ? "Outreach permanently disabled." : form("ops/stop", "", "Permanently stop welcome and campaign DMs")}<small>Review results are still sent when Slack is enabled.</small>`;
 }
 function batches() {
   const x = d.extra;
@@ -218,18 +370,18 @@ async function load() {
       (["operations", "mcp", "budget"].includes(part) && m.role !== "admin") ||
       (part === "budget" && !m.owner)
     )
-      return location.replace("/");
+      return location.replace(m ? "/dashboard" : "/");
   }
   if (
     (page === "admin" && m?.role !== "admin") ||
     (page === "reviewer" && !m?.role) ||
     (!m && page !== "shop")
   )
-    return location.replace("/");
+    return location.replace(m ? "/dashboard" : "/");
   $("#home").hidden = true;
   $("#app").hidden = false;
   $("#app").innerHTML =
-    `<div class=row><a href="/">← Home</a>${m ? `<a href="/dashboard">${esc(m.email)}</a> · ${m.balance} stakes ${m.role ? '<a href="/reviewer">Reviews</a>' : ""}${m.role === "admin" ? '<a href="/admin">Admin</a>' : ""}${form("logout", "", "Sign out")}` : ""}</div>` +
+    `<div class=row><a href="/">← Home</a>${m ? `<a href="/dashboard">Maker dashboard · ${esc(m.email)}</a> · ${m.balance} stakes ${m.role ? '<a href="/reviewer">Reviews</a>' : ""}${m.role === "admin" ? '<a href="/admin">Admin</a>' : ""}${form("logout", "", "Sign out")}` : ""}</div>` +
     opsNav() +
     (
       {
@@ -250,7 +402,7 @@ async function load() {
     (page === "dashboard" ? diary() : "");
 }
 function ship(s) {
-  return `<span class=pill>Week ${s.week} · ${s.status}</span><h3>${esc(s.title)}</h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open project ↗</a><p class=note>${esc(s.notes)}</p><p>${s.cap}h tracked across all projects · ${s.hours}h approved</p><p>${esc(s.feedback)}</p>`;
+  return `<span class=pill>Week ${s.week} · ${s.status}</span><h3>${esc(s.title)}</h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open project ↗</a><p class=note>${esc(s.notes)}</p>${s.evidence ? `<p>${esc(s.evidence.description)}</p><p>Linked lifetime totals · ${s.evidence.sources.map((x) => esc(x.name) + " " + hours(x.seconds)).join(", ")}</p>` : ""}<p>${s.cap}h tracked across all projects · ${s.hours}h approved</p><p>${esc(s.feedback)}</p>`;
 }
 const history = (rows) =>
   map(
@@ -264,14 +416,12 @@ function dashboard() {
       (x) => x.week === d.week && x.status !== "rejected",
     );
   return `<h1>My commitment</h1><h3>${m.weeks}/12 qualifying weeks · ${m.hours} approved hours</h3>
- <p>${m.hours >= 45 ? "Certificate of Dedication eligible" : 45 - m.hours + " hours until certificate eligibility"} · <a href="/shop">Spend stakes →</a></p>
- ${panel(`<h2>${active ? "Week " + d.week : d.week > 12 ? "Event ended" : d.cfg.start ? "Starts " + d.cfg.start + " UTC" : "Waiting for kickoff"}</h2>
- <p>${m.linked ? "Hackatime connected." : "Hackatime is optional until you ship."} <a href="/auth/hackatime/start">${m.linked ? "Reconnect" : "Connect Hackatime"} ↗</a></p>
- ${submitted ? "Weekly update received." : active && m.linked ? form("ship", field("title", "Project") + field("url", "Public project link", "url") + "<label>What changed? Include Hackatime project names and hours.<textarea name=notes required maxlength=3000></textarea></label>", "Ship update") : ""}`)}
+ <p>10 stakes per approved hour · <a href="/shop">Open shop →</a></p>
+ ${studio(active, submitted)}
  <h2>My ships</h2>${map(d.ships, (s) => panel(ship(s)))}<h2>Stake history</h2>${history(d.ledger)}<h2>Orders</h2>${map(d.orders, (o) => `<p>${esc(o.name)} · ${o.price} stakes · ${o.status} ${o.shipments?.map((v) => `<a target="_blank" rel="noreferrer" href="${esc(v.tracking)}">${esc(v.carrier)}</a>`).join(" ")}</p>`)}`;
 }
 function shop() {
-  return `<h1>Prize shop</h1>${m ? form("ops/region", choice("region", [...new Set([d.extra.region, "us", "ca", "gb", "eu", "in", "au", "other"])]), "Apply region") : ""}<p>Choose one grand prize after 12 qualifying weeks. Stock opens when funding is confirmed.</p>
+  return `<h1>Prize shop</h1>${m ? form("ops/region", choice("region", [...new Set([d.extra.region, "us", "ca", "gb", "eu", "in", "au", "other"])]), "Apply region") : ""}<p>After 12 qualifying weeks, redeem one grand prize for 1,200 unspent stakes. Stock opens when funding is confirmed.</p>
 <div class=grid>${map(d.items, (i) =>
     panel(`${i.image ? `<img class=product src="${esc(i.image)}" alt="">` : `<img class="product icon" alt="" src="/${i.name === "iPad" ? "tablet" : i.name === "Nintendo Switch" ? "gamepad-2" : i.grand ? "laptop" : "gift"}.svg">`}
 <h3>${esc(i.name)}</h3>${i.grand ? "<span class=pill>Grand prize</span> " : ""}${i.price} stakes · ${i.stock ? i.stock + " left" : "Unavailable"}
@@ -280,9 +430,18 @@ ${i.stock && m ? form("buy", "", "Redeem", i.id) : ""}`),
 ${panel(`<h2>What should we add?</h2>${m ? form("idea", field("idea", "Prize suggestion"), "Send idea") : '<a href="/auth/hackclub/start">Sign in to suggest a prize or redeem →</a>'}`)}`;
 }
 function review(s) {
-  const can = s.uid !== m.uid;
+  const claim = d.maker.claims.find((x) => x.id === s.id);
+  const can =
+    s.uid !== m.uid && (!claim || claim.uid === m.uid || m.role === "admin");
   return panel(
     ship(s) +
+      (s.status === "pending" && s.uid !== m.uid
+        ? claim
+          ? can
+            ? action("release", "", "Release claim", s.id)
+            : "Claimed by another reviewer"
+          : action("claim", "", "Claim project", s.id)
+        : "") +
       `<small>Maker · ${esc(s.uid)}</small>` +
       (can && ["pending", "fraud"].includes(s.status)
         ? form(
@@ -306,19 +465,43 @@ function review(s) {
   );
 }
 function reviews() {
-  return `<h1>Review desk</h1>${d.cfg.finish ? panel(`<h3>Review-a-thon · ${Date.now() > d.cfg.finish ? "Ended" : "Ends"} ${when(d.cfg.finish)}</h3>${map(d.scores, (x) => `<p>${esc(x.actor.split("@")[0])} · ${x.n} ships</p>`)}`) : ""}<p>Check the linked work before awarding hours. Tracked time includes unrelated projects. Send suspicious submissions to fraud review.</p>${map(
-    d.queue.filter((s) => s.status === "pending" || s.status === "fraud"),
+  return `<h1>Review desk</h1><details><summary>My decisions</summary>${activity(d.maker.decisions.filter((x) => x.actor === m.email))}</details><p><a href="/reviewer?mine=1">My claims</a> · <a href="/reviewer">Queue</a></p>${d.cfg.finish ? panel(`<h3>${esc(d.maker.raceName || "Review-a-thon")} · ${Date.now() > d.cfg.finish ? "Ended" : "Ends"} ${when(d.cfg.finish)}</h3>${map(d.scores, (x) => `<p>${esc(x.actor.split("@")[0])} · ${x.n} ships</p>`)}`) : ""}<p>Check the linked work before awarding hours. Tracked time includes unrelated projects. Send suspicious submissions to fraud review.</p>${map(
+    d.queue.filter(
+      (s) =>
+        (s.status === "pending" || s.status === "fraud") &&
+        (!location.search.includes("mine=1") ||
+          d.maker.claims.some((x) => x.uid === m.uid && x.id === s.id)),
+    ),
     review,
   )}`;
 }
 function item(i = {}) {
-  return `<details><summary>${esc(i.name || "+ Add a reward")}</summary>${form("item", field("name", "Name", "text", i.name) + field("price", "Stakes", "number", i.price ?? 0) + field("stock", "Stock", "number", i.stock ?? 0) + field("image", "Image URL or saved data", "text", i.image, "") + field("photo", "Or upload a picture", "file", "", 'accept="image/png,image/jpeg,image/webp"') + `<label>Grand prize<input type=checkbox name=grand ${i.grand ? "checked" : ""}></label>`, "Save item", i.id)}</details>`;
+  return form(
+    "item",
+    field("name", "Reward name", "text", i.name) +
+      field("price", "Stakes", "number", i.price ?? 0) +
+      field("stock", "Stock", "number", i.stock ?? 0) +
+      field(
+        "image",
+        "Image URL",
+        "url",
+        i.image?.startsWith("https:") ? i.image : "",
+        "",
+      ) +
+      upload() +
+      (i.image
+        ? `<img class=thumb alt="Existing image" src="${esc(i.image)}"><label><input type=checkbox name=remove>Remove image</label>`
+        : "") +
+      `<label><input type=checkbox name=grand ${i.grand ? "checked" : ""}>Grand prize · fixed at 1,200</label>`,
+    "Save item",
+    i.id,
+  );
 }
 function admin() {
-  return `<h1>Event office</h1>
-<div class=row>${["People", "Staff", "Shop", "Orders", "Decisions"].map((x) => `<a href="#${x}">${x}</a>`).join("")}</div>
-${panel(`<h2>Schedule</h2>Kickoff · ${d.cfg.start || "Not set"} UTC${m.owner ? form("start", field("start", "First day (UTC)", "date", d.cfg.start), "Set kickoff") : ""}${form("race", field("days", "Review-a-thon days", "number", 7), "Start new review-a-thon")}<a href="/reviewer">Queue and standings →</a>`)}
-<h2 id=People>People & projects</h2><input id=search placeholder="Search email, Slack ID or account ID" aria-label="Search people">
+  return `<h1>Event office</h1>${metrics()}
+<div class=row>${["People", "Staff", "Shop", "Orders", "Decisions", "Ledger", "Audit"].map((x) => `<a href="#${x}">${x}</a>`).join("")}</div>
+${panel(`<h2>Schedule</h2>Kickoff · ${d.cfg.start || "Not set"} UTC${m.owner ? form("start", field("start", "First day (UTC)", "date", d.cfg.start), "Set kickoff") : ""}${form("race", field("name", "Competition name") + field("days", "Review-a-thon days", "number", 7), "Start new review-a-thon")}${d.cfg.finish > Date.now() ? action("stopRace", "", "Stop competition") : ""}<a href="/reviewer">Queue and standings →</a>`)}
+<h2 id=People>People & projects</h2>${d.invites.map((x) => "<p>Awaiting sign-in · " + esc(x.id) + "</p>").join("")}<input id=search placeholder="Search email, Slack ID or account ID" aria-label="Search people">
 ${map(
   d.users,
   (u) =>
@@ -328,9 +511,9 @@ ${map(
     )}</details>`,
 )}
 <h2 id=Staff>Staff</h2>${m.owner ? form("role", field("handle", "Email or Slack ID") + choice("role", ["reviewer", "organiser", "admin", "remove"]), "Update role") : ""}${map(d.roles, (x) => `<p>${esc(x.handle)} · ${x.role}</p>`)}
-<h2 id=Shop>Inventory</h2>${item()}${map(d.extra.inventory, item)}<h3>Suggestions</h3>${map(d.ideas, (x) => `<p>${esc(x.idea)}</p>`)}
+<h2 id=Shop>Inventory</h2><button data-popup=item>＋ Add item</button>${map(d.extra.inventory, (i) => `<div class="row stock">${i.image ? `<img class=thumb src="${esc(i.image)}" alt="">` : ""}<strong>${esc(i.name)}</strong><span>${i.price} stakes · ${i.stock} left</span><button data-popup=item data-ref="${i.id}">Edit</button></div>`)}<h3>Suggestions</h3>${map(d.ideas, (x) => `<p>${esc(x.idea)}</p>`)}
 <h2 id=Orders>Orders</h2>${map(d.sales, (x) => panel(`${esc(x.email)} · ${esc(x.name)} · ${x.price} stakes · ${when(x.at)} · ${x.status}${form("tracking", field("carrier", "Carrier") + field("tracking", "Tracking link", "url"), "Add shipment", x.id)}${x.status === "pending" ? form("fulfill", "", "Mark fulfilled", x.id) : ""}`))}
-<h2 id=Decisions>Staff activity</h2>${map(d.audit, (x) => `<p>${when(x.at)} · ${esc(x.actor)} · ${x.action} · ${esc(x.target)} · ${esc(x.detail)}</p>`)}`;
+<h2 id=Decisions>Staff decisions</h2><input id=lookup placeholder="Search staff, decision, project or feedback">${activity(d.maker.decisions)}<h2 id=Ledger>Stake ledger</h2>${map(d.entries, (x) => `<p>${esc(d.users.find((u) => u.uid === x.uid)?.email)} · ${when(x.at)} · ${x.delta} · ${esc(x.reason)}</p>`)}<h2 id=Audit>Activity log</h2>${map(d.audit, (x) => `<p>${when(x.at)} · ${esc(x.actor)} · ${x.action} · ${esc(x.target)} · ${esc(x.detail)}</p>`)}`;
 }
 document.addEventListener("input", (e) => {
   if (e.target.id === "search")
@@ -352,6 +535,7 @@ document.addEventListener("submit", async (e) => {
     [
       "ops/tool",
       "ops/stop",
+      "maker",
       "ops/campaign",
       "ops/revoke",
       "ops/mint",
@@ -378,6 +562,15 @@ document.addEventListener("submit", async (e) => {
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       b.image = c.toDataURL("image/webp", 0.8);
     }
+    if (a === "item") {
+      if (b.remove) b.image = "";
+      else if (!b.image)
+        b.image =
+          d.extra.inventory.find((i) => i.id === f.dataset.id)?.image || "";
+    }
+    if (a === "maker" && b.mode === "build")
+      b.sources = new FormData(f).getAll("source");
+    if ((b.image || "").length > 270000) throw Error("Choose a smaller image");
     delete b.photo;
     if (a === "ops/batch") b.ships = new FormData(f).getAll("pick").join(",");
     if (a === "ops/journal") f.dataset.id = b.project;
@@ -399,6 +592,7 @@ document.addEventListener("submit", async (e) => {
     if (a === "logout") return location.assign("/");
     const result = await r.json();
     if (a === "oauth/approve") return location.assign(result.url);
+    f.closest("dialog")?.close();
     await load();
     if (a === "ops/tool" || a === "ops/mint") {
       const dialog = document.createElement("dialog");

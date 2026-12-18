@@ -64,7 +64,10 @@ globalThis.fetch = async (url) =>
       ? { access_token: "test" }
       : url.endsWith("me")
         ? { id: 12, emails: ["maker@test.org"] }
-        : { total_seconds: 36000 },
+        : {
+            total_seconds: 36000,
+            projects: [{ name: "Game", total_seconds: 288000 }],
+          },
   );
 const cb = () =>
   req(
@@ -73,14 +76,27 @@ const cb = () =>
   );
 assert.equal((await cb()).status, 303);
 assert.equal((await cb()).status, 400);
+await maker("maker", {
+  mode: "build",
+  title: "Game",
+  description: "Game project",
+  sources: ["Game"],
+});
+ship.project = (await maker("state")).maker.builds[0].id;
+await maker("ops/journal", { id: ship.project, body: "Early progress" });
+await maker("ship", ship, 400);
+await maker("maker", { mode: "gate", open: "yes" }, 400);
+await root("maker", { mode: "gate", open: "yes" });
 await maker("ship", ship);
 await maker("ship", ship, 400);
 const id = (await maker("state")).ships[0].id;
+await run("reader", "maker", { mode: "claim", id });
+await run("reader", "maker", { mode: "release", id });
 const decision = { id, status: "approved", hours: 10, feedback: "Checked" };
 await run("reader", "review", { ...decision, hours: 11 }, 400);
 await run("reader", "review", decision);
 await run("reader", "review", decision, 400);
-assert.equal((await maker("state")).me.balance, 10);
+assert.equal((await maker("state")).me.balance, 100);
 await root("rollback", { id, reason: "Recheck" });
 assert.equal((await maker("state")).me.balance, 0);
 await run("reader", "review", { ...decision, status: "fraud" });
@@ -99,6 +115,8 @@ for (let w = 2; w <= 12; w++)
     String(w),
     w,
   );
+await maker("buy", grand, 400);
+await root("adjust", { id: "maker", amount: 1110, reason: "test balance" });
 await maker("buy", grand);
 await maker("buy", grand, 400);
 assert.equal((await maker("state")).me.balance, 5);
@@ -295,7 +313,7 @@ for (const [account, pages] of Object.entries({
       "load()",
     );
     await vm.runInNewContext(src, {
-      location: { pathname: "/" + page, origin, search: "" },
+      location: { search: "", pathname: "/" + page, origin, search: "" },
       document: dom,
       fetch: async () => Response.json(data),
       sessionStorage: { getItem: () => null },
@@ -305,3 +323,41 @@ for (const [account, pages] of Object.entries({
   }
 }
 console.log("Passed: staff and maker UI rendering with fixture state");
+
+assert.equal(
+  (await req("maker", "/admin")).headers.get("Location"),
+  "/dashboard",
+);
+assert.equal((await req("reader", "/reviewer")).status, 204);
+assert.equal(
+  (await req("reader", "/admin")).headers.get("Location"),
+  "/dashboard",
+);
+await run("reader", "maker", { mode: "name", name: "Sample Maker" });
+q(
+  "insert into ships values('proof','reader',1,'Sample','','',80,'pending',0,'')",
+);
+await root("review", { ...decision, id: "proof", hours: 32 });
+assert.equal((await run("reader", "state")).maker.cert.code, undefined);
+q(
+  "insert into ships values('proof2','reader',2,'Sample','','',8,'pending',0,'')",
+);
+await root("review", { ...decision, id: "proof2", hours: 8 });
+const code = (await run("reader", "state")).maker.cert.code;
+assert.ok(code);
+const verifyURL = "/verify/" + code;
+for (const name of ["Sample One", "Sample Two", "Sample Three"])
+  await run("reader", "maker", { mode: "name", name });
+await run("reader", "maker", { mode: "name", name: "Fourth" }, 400);
+const doc = await (await req("", verifyURL + "?name=Fake")).text();
+assert.ok(
+  doc.includes("Sample Three") &&
+    doc.includes("<svg") &&
+    !doc.includes("Fake") &&
+    !doc.includes("reader@test"),
+);
+await root("rollback", { id: "proof2", reason: "test eligibility" });
+assert.equal((await req("", verifyURL)).status, 410);
+console.log(
+  "Passed: route guard, 32 + 8 certificate, 3 edits, read-only QR and rollback",
+);

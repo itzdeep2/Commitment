@@ -1,0 +1,147 @@
+@font-face {
+  font-family: Title;
+  src: url(/title.ttf);
+}
+@font-face {
+  font-family: Body;
+  src: url(/body.ttf);
+}
+@font-face {
+  font-family: Pen;
+  src: url(/pen.ttf);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #e9ecf6;
+  color: #162048;
+  font:
+    16px/1.55 Body,
+    Arial,
+    sans-serif;
+  padding: 3vw;
+}
+main {
+  background: #fffdf4;
+  border: 9px double #253fc7;
+  max-width: 1100px;
+  margin: auto;
+  padding: 3.2%;
+  box-shadow: 0 10px 40px #17235322;
+}
+header,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+strong {
+  font: clamp(30px, 5vw, 56px) Title;
+  color: #253fc7;
+  letter-spacing: -0.06em;
+}
+small {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+.code {
+  max-width: 49%;
+  text-align: right;
+}
+.code svg {
+  display: block;
+  width: 138px;
+  height: auto;
+  margin-left: auto;
+}
+a {
+  color: #253fc7;
+  overflow-wrap: anywhere;
+}
+.code a {
+  font-size: 11px;
+}
+section {
+  text-align: center;
+  padding: 5% 0;
+}
+em {
+  font: clamp(28px, 4vw, 48px) Pen;
+  color: #b82847;
+}
+h1 {
+  font: clamp(32px, 6vw, 76px) Title;
+  letter-spacing: -0.045em;
+  margin: 0.24em auto;
+  overflow-wrap: anywhere;
+}
+p {
+  max-width: 590px;
+  margin: auto;
+  font-size: 19px;
+}
+footer {
+  border-top: 2px solid #253fc7;
+  padding-top: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+footer div:last-child {
+  text-align: right;
+}
+nav {
+  text-align: center;
+  margin: 22px;
+  font-size: 14px;
+}
+@media screen and (max-width: 620px) {
+  header,
+  footer {
+    flex-direction: column;
+  }
+  .code {
+    max-width: 100%;
+  }
+  .code svg {
+    margin: auto;
+  }
+  main,
+  footer div:last-child,
+  .code {
+    text-align: center;
+  }
+  footer div {
+    max-width: 100%;
+  }
+}
+@page {
+  size: A4 landscape;
+  margin: 9mm;
+}
+@media print {
+  nav {
+    display: none;
+  }
+  body {
+    padding: 0;
+    background: white;
+  }
+  main {
+    box-shadow: none;
+    padding: 6mm;
+    min-height: 177mm;
+  }
+  h1 {
+    font-size: 46px;
+  }
+  section {
+    padding: 6mm 0;
+  }
+  .code svg {
+    width: 30mm;
+  }
+}

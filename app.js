@@ -1,3 +1,4 @@
+import { sync, verify, certificate, change, makerState } from "./maker.js";
 import { context, operation, extraState, slack } from "./ops.js";
 import { authorize } from "./oauth.js";
 const hc = "https://auth.hackclub.com",
@@ -56,7 +57,7 @@ export class App {
         "Nintendo Switch",
         "$500 laptop grant · Framework or another laptop",
       ])
-        q("insert into items values(?,?,'',0,0,1)", id(), name);
+        q("insert into items values(?,?,'',1200,0,1)", id(), name);
     }
   }
   async handle(req) {
@@ -107,6 +108,23 @@ export class App {
     const admin = role === "admin",
       staff = admin || role === "reviewer" || role === "organiser";
     const c = context(this, user, role, owner);
+    if (p.startsWith("/verify/")) return verify(c, u);
+    if (
+      p === "/admin" ||
+      p.startsWith("/admin/") ||
+      p === "/reviewer" ||
+      p === "/organiser"
+    ) {
+      const allowed =
+        admin ||
+        (p === "/reviewer" || p === "/admin/batches" || p === "/admin/journals"
+          ? staff
+          : role === "organiser" &&
+            ["/organiser", "/admin/slack", "/admin/projects"].includes(p));
+      if (!allowed || (p === "/admin/budget" && !owner))
+        return go(uid ? "/dashboard" : "/");
+      return new Response(null, { status: 204 });
+    }
     if (
       p.startsWith("/api/oauth/") ||
       p === "/api/mcp" ||
@@ -203,6 +221,12 @@ export class App {
           q("update users set ht=? where uid=?", String(data.id), uid);
           q("update sessions set token=? where sid=?", access_token, sid);
         });
+        try {
+          await sync(c, access_token);
+          c.del("syncError", uid);
+        } catch {
+          c.put("syncError", { id: uid });
+        }
         return go("/dashboard");
       }
       const a = data.identity;
@@ -216,6 +240,7 @@ export class App {
           a.primary_email.toLowerCase(),
           a.slack_id || "",
         );
+        c.del("invite", a.primary_email.toLowerCase());
         q("delete from sessions where sid=?", sid);
         q(
           "insert into sessions values(?,?,?,'')",
@@ -279,6 +304,7 @@ export class App {
       if (admin)
         Object.assign(result, {
           users: q("select uid,email,slack from users"),
+          invites: c.all("invite"),
           roles: q("select * from roles"),
           sales: q(
             "select orders.*,email from orders join users using(uid) order by at desc",
@@ -289,6 +315,12 @@ export class App {
         });
       if (uid) {
         result.extra = extraState(c);
+        result.maker = {
+          ...makerState(c),
+          syncFailed: !!c.get("syncError", uid),
+        };
+        for (const row of [...result.ships, ...(result.queue || [])])
+          row.evidence = c.get("evidence", row.id);
         for (const o of result.orders)
           o.shipments = c.get("purchase", o.id)?.shipments || [];
       }
@@ -373,7 +405,18 @@ export class App {
       log("Shipment added");
       return json({ ok: true });
     }
+    if (act === "maker" && b.mode !== "order") {
+      tx(() => change(c, b, str, log));
+      return json({ ok: true });
+    }
+    if (act === "refresh") {
+      check(session.token, "Connect Hackatime first");
+      await sync(c, session.token);
+      c.del("syncError", uid);
+      return json({ ok: true });
+    }
     if (act === "ship") {
+      check(c.get("settings", "ships")?.open, "Submissions are closed");
       check(
         session.token && week >= 1 && week <= 12,
         "Connect Hackatime during an active week",
@@ -389,19 +432,38 @@ export class App {
       );
       const cap = Math.floor(stats.total_seconds / 3600);
       check(cap >= 1 && cap <= 168, "At least one tracked hour required");
+      check(c.get("settings", "ships")?.open, "Submissions are closed");
+      const project = c.get("build", String(b.project || ""));
       check(
-        one(
-          "insert into ships values(?,?,?,?,?,?,?,'pending',0,'') on conflict(uid,week) do update set title=excluded.title,url=excluded.url,notes=excluded.notes,cap=excluded.cap,status='pending' where ships.status='rejected' returning id",
+        project && project.uid === uid && project.sources.length,
+        "Select a linked project",
+      );
+      const evidence = project.sources.map((name) =>
+        c.get("htList", uid)?.projects.find((x) => x.name === name),
+      );
+      check(
+        evidence.every(Boolean),
+        "Refresh Hackatime and update your project",
+      );
+      tx(() => {
+        const saved = one(
+          "insert into ships values(?,?,?,?,?,?,?,'pending',0,'') on conflict(uid,week) do update set title=excluded.title,url=excluded.url,notes=excluded.notes,cap=excluded.cap,status='pending',feedback='' where ships.status='rejected' returning id",
           id(),
           uid,
           week,
-          str("title"),
+          project.title,
           link("url"),
           str("notes", 3000),
           cap,
-        ),
-        "Already shipped this week",
-      );
+        );
+        check(saved, "Already shipped this week");
+        c.put("evidence", {
+          id: saved.id,
+          project: project.id,
+          description: project.description,
+          sources: evidence,
+        });
+      });
       return json({ ok: true });
     }
     tx(() => {
@@ -409,42 +471,50 @@ export class App {
         q("insert into ideas values(?,?,?)", uid, str("idea", 500), now);
         return;
       }
-      if (act === "buy") {
-        const item = c.catalogue().find((x) => x.id === target);
+      if (act === "buy" || (act === "maker" && b.mode === "order")) {
+        const assisted = act === "maker";
+        check(!assisted || admin);
+        const person = assisted ? str("person") : uid;
+        const ref = assisted ? str("item") : target;
+        const buyer = one("select * from users where uid=?", person);
+        check(buyer);
+        const cc = context(this, buyer);
+        const item = cc.catalogue().find((x) => x.id === ref);
         check(
-          item?.stock > 0 && balance(uid) >= item.price,
+          item?.stock > 0 && balance(person) >= item.price,
           "Unavailable or insufficient stakes",
         );
         if (item.grand)
           check(
-            totals(uid).weeks === 12 &&
+            totals(person).weeks === 12 &&
               !one(
                 "select id from orders where uid=? and grand=1 and status<>'refunded'",
-                uid,
+                person,
               ),
             "One grand prize after 12 qualifying weeks",
           );
         const orderId = id(),
-          v = c.get("meta", target),
-          region = c.get("region", uid)?.value || "other";
+          v = c.get("meta", ref),
+          region = c.get("region", person)?.value || "other";
         c.put("purchase", {
           id: orderId,
-          item: target,
+          item: ref,
           region,
           cost: v?.regions?.[region]?.cost ?? v?.cost,
           passport: !!v?.passport,
         });
-        q("update items set stock=stock-1 where id=?", target);
+        q("update items set stock=stock-1 where id=?", ref);
         q(
           "insert into orders values(?,?,?,?,?,'pending',?)",
           orderId,
-          uid,
+          person,
           item.name,
           item.price,
           item.grand,
           now,
         );
-        credit(uid, -item.price, "Shop · " + item.name);
+        credit(person, -item.price, "Shop · " + item.name);
+        if (assisted) log(str("reason"), orderId);
         return;
       }
       check(staff);
@@ -468,9 +538,17 @@ export class App {
             s.uid !== uid,
           "Cannot review your own ship",
         );
+        const claim = c.get("claim", target);
+        check(admin || !claim || claim.uid === uid, "Already claimed");
+        c.del("claim", target);
         if (act === "rollback") {
           check(admin && s.status !== "pending");
-          if (s.hours) credit(s.uid, -s.hours, "Rollback · " + s.title);
+          if (s.hours)
+            credit(
+              s.uid,
+              -(c.get("award", target)?.amount ?? s.hours),
+              "Rollback · " + s.title,
+            );
           q(
             "update ships set status='pending',hours=0,feedback='' where id=?",
             target,
@@ -489,7 +567,9 @@ export class App {
           str("feedback", 1000),
           target,
         );
-        if (hours) credit(s.uid, hours, "Week " + s.week + " · " + s.title);
+        if (hours) c.put("award", { id: target, amount: hours * 10 });
+        if (hours)
+          credit(s.uid, hours * 10, "Week " + s.week + " · " + s.title);
         c.enqueue(
           one("select * from users where uid=?", s.uid),
           "Week " +
@@ -498,6 +578,7 @@ export class App {
             status +
             ". See your dashboard for feedback.",
         );
+        certificate(c, s.uid);
         log(status + " " + hours + "h · " + b.feedback);
         return;
       }
@@ -547,7 +628,7 @@ export class App {
             ref,
             str("name"),
             image,
-            num("price"),
+            b.grand ? 1200 : num("price"),
             num("stock"),
             b.grand ? 1 : 0,
           );
@@ -555,6 +636,10 @@ export class App {
           break;
         }
         case "race":
+          c.put("settings", {
+            id: "race",
+            name: String(b.name || "Review-a-thon").slice(0, 80),
+          });
           q(
             "update config set race=?,finish=?",
             now,

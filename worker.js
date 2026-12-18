@@ -21,10 +21,14 @@ export default {
   scheduled(event, env, ctx) {
     ctx.waitUntil(env.EVENT.getByName("commitment").outreach());
   },
-  fetch(req, env) {
+  async fetch(req, env) {
     const p = new URL(req.url).pathname;
-    if (/^\/(api|auth|[.]well-known)(\/|$)/.test(p))
+    if (/^\/(api|auth|verify|[.]well-known)(\/|$)/.test(p))
       return env.EVENT.getByName("commitment").fetch(req);
+    if (/^\/(admin|reviewer|organiser)(\/|$)/.test(p)) {
+      const r = await env.EVENT.getByName("commitment").fetch(req);
+      if (r.status !== 204) return r;
+    }
     return env.ASSETS.fetch(
       p.startsWith("/admin/") ||
         [

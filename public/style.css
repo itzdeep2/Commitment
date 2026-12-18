@@ -471,3 +471,172 @@ dialog pre {
 dialog::backdrop {
   background: #15204688;
 }
+.club {
+  border: 0;
+  width: 100%;
+  background: #131313;
+  color: #aaa;
+  text-align: left;
+  padding: 60px max(6vw, calc(50vw - 590px));
+  font-size: 17px;
+  line-height: 1.8;
+}
+.club a {
+  color: #eee;
+  font-weight: 400;
+}
+.clubtop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  padding-bottom: 48px;
+}
+.clubtop p {
+  margin: 0 0 1em;
+}
+.clubtop img {
+  margin-bottom: 22px;
+}
+.clubbase,
+.split {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.clubbase {
+  border-top: 1px solid #434343;
+  padding-top: 30px;
+}
+.slack {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  background: #151515;
+  color: white;
+  border: 1px solid #555;
+  font: 14px monospace;
+  text-decoration: none;
+}
+.slack img {
+  filter: invert(1);
+}
+.locked {
+  position: relative;
+  cursor: help;
+}
+.locked button {
+  pointer-events: none;
+  background: #767882;
+  color: white;
+}
+.locked [role="tooltip"] {
+  position: absolute;
+  bottom: 115%;
+  left: 0;
+  background: #151a35;
+  color: white;
+  padding: 12px;
+  width: min(245px, 65vw);
+  border-radius: 9px;
+  font-size: 15px;
+  display: none;
+  z-index: 3;
+}
+.locked:is(:hover, :focus) [role="tooltip"] {
+  display: block;
+}
+.editor {
+  width: min(560px, 92vw);
+  background: #fffdf4;
+  color: var(--ink);
+  padding: 26px;
+  border-radius: 16px;
+  box-shadow: 6px 6px var(--ink);
+  white-space: normal;
+}
+.editor .close {
+  float: right;
+  background: white;
+  color: var(--ink);
+  padding: 4px 12px;
+}
+.editor form {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  min-width: 0;
+}
+.editor fieldset {
+  min-width: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.editor label.pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+.pick strong {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.thumb {
+  width: 78px;
+  height: 66px;
+  object-fit: contain;
+}
+.builds,
+.meters {
+  display: grid;
+  gap: 17px;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+}
+.meters {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 24px 0;
+}
+.meters div {
+  background: #fff;
+  border: 2px solid;
+  border-radius: 12px;
+  box-shadow: 3px 4px;
+  padding: 16px;
+}
+.stock {
+  border-bottom: 1px dashed;
+  padding: 14px 0;
+}
+.stock button {
+  margin-left: auto;
+}
+#app h2 {
+  margin-top: 32px;
+}
+#app .editor h2 {
+  margin: 0;
+}
+#app form > * {
+  max-width: 100%;
+}
+@media (max-width: 660px) {
+  .clubtop {
+    display: block;
+  }
+  .club {
+    padding: 32px 6%;
+    font-size: 15px;
+  }
+  .meters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .editor {
+    padding: 16px;
+  }
+  .row > * {
+    min-width: 0;
+  }
+}

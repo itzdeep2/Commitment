@@ -298,6 +298,10 @@ export function tools(c, write, t, b, g) {
                   : Math.round(i.price * (1 + b.percent / 100)),
               ),
             };
+        ok(
+          rename || !i.grand || v.price === 1200,
+          "Grand prizes cost 1200 stakes",
+        );
         const before = { id: i.id, price: i.price, category: i.category },
           after = { ...before, ...v };
         if (b.dryRun === true || (!rename && b.dryRun !== false))
@@ -397,7 +401,7 @@ export function tools(c, write, t, b, g) {
       ref,
       x.name,
       x.image,
-      integer(x.price),
+      x.grand ? 1200 : integer(x.price),
       integer(x.stock),
       Number(!!x.grand),
     );

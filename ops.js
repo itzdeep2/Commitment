@@ -61,6 +61,7 @@ export function context(app, user, role, owner) {
     const region = get("region", uid || "-")?.value || "other";
     return q("select * from items")
       .flatMap((i) => {
+        if (i.grand) i.price = 1200;
         const v = get("meta", i.id) || {},
           r = v.regions?.[region];
         if (full) return [{ ...i, ...v }];
@@ -68,7 +69,7 @@ export function context(app, user, role, owner) {
         return [
           {
             ...i,
-            price: r?.price ?? i.price,
+            price: i.grand ? 1200 : (r?.price ?? i.price),
             pinned: v.pinned,
             category: v.category,
           },
@@ -178,7 +179,11 @@ export async function operation(c, a) {
         put("stop", { id: user.slack });
         return {};
       case "journal": {
-        const ship = one("select * from ships where id=? and uid=?", id, uid);
+        const build = get("build", id);
+        const ship =
+          build?.uid === uid
+            ? build
+            : one("select * from ships where id=? and uid=?", id, uid);
         ok(ship);
         const images = String(b.images || "")
           .split(/\s+/)
