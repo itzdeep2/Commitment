@@ -1,224 +1,185 @@
 <div align="center">
 
-  <a href="https://hackclub.com/">
-    <img src="https://assets.hackclub.com/flag-standalone.svg" width="180" alt="Hack Club Flag">
-  </a>
+<a href="https://hackclub.com/">
+  <img src="https://assets.hackclub.com/flag-standalone.svg" width="180" alt="Hack Club Flag">
+</a>
 
-Commitment 🌱
+# Commitment 🌱
 
-A community YSWS for teen makers, by teen makers.
+**A community YSWS for teen makers, by teen makers.**
 
-12 weeks. 10 hours a week. Ship something every week.
+**12 weeks. 10 hours a week. Ship something every week.**
 
 Finish that project you've been putting off.
 
-Website · RSVP · #commitment
+[Website](https://commitment.itzdeep2.workers.dev/) · [RSVP](https://rsvp.hackclub.community/commitment) · **#commitment** on Hack Club Slack
 
-
-
-
-
-
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![SQLite](https://img.shields.io/badge/SQLite-Durable_Objects-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![Hack Club Auth](https://img.shields.io/badge/Auth-Hack_Club-EC3750?style=flat-square)
+![Hackatime](https://img.shields.io/badge/Tracking-Hackatime-0A8F84?style=flat-square)
 
 </div>
 
-What's Commitment?
+## What's Commitment?
 
-Every year, we start projects with big plans and leave some of them unfinished.
+Every year we start projects with big plans, then leave some of them unfinished.
 
-Commitment is a proposed community YSWS where you spend 12 weeks building a project you care about, sharing your progress and shipping weekly updates alongside other Hack Clubbers.
+**Commitment** is a proposed community [YSWS](https://hackclub.com/) (You Ship, We Ship) where you spend **12 weeks building a project you care about**, share your progress, and ship an update every week alongside other Hack Clubbers.
 
-You can build a website, a game, an app, a tool, or something completely different. The main idea is to keep showing up and actually finish something.
+A website, game, app, useful tool, or something completely different—it's your call. The point is to keep showing up and actually finish something.
 
-How it works
+## How it works
 
-Build
+| | What you do |
+|---|---|
+| **1. Build** 🛠️ | Track **at least 10 hours each week** with Hackatime. |
+| **2. Ship** 🚀 | Submit a weekly progress update showing what changed. |
+| **3. Earn** 🎁 | Get stakes for approved hours and spend them in the reward shop. |
 
-Ship
+- **1 approved hour = 1 stake** (proposed reward rate).
+- **45+ approved hours** — eligibility for a Certificate of Dedication.
+- **12 qualifying weeks** — eligibility to choose **one** grand prize.
 
-Earn
+The goal is consistency, not coding yourself into the ground. Keep time for school, sleep and life outside your editor.
 
-Track at least 10 hours each week using Hackatime.
-
-Submit a weekly project update and show what changed.
-
-Earn stakes for approved hours and redeem rewards in the shop.
-
-1 approved hour = 1 stake
-
-45+ approved hours — Certificate of Dedication eligibility
-
-12 qualifying weeks — eligible to choose one grand reward
-
-Take breaks, work at a sustainable pace, and make time for school and other responsibilities.
-
-Rewards
+## Prizes & rewards
 
 Here's what we're hoping to offer:
 
-Apple iPad
+| Grand prize choices | |
+|---|---|
+| **Apple iPad** | A tablet for notes, sketches, projects and everything else. |
+| **Nintendo Switch** | A reward for sticking with your project. |
+| **$500 laptop grant** | Put it toward a Framework laptop or another laptop. |
 
-Nintendo Switch
+Participants who complete all 12 qualifying weeks would be able to choose **one** available grand prize. There are also plans for smaller shop rewards and **community-suggested prizes**.
 
-A $500 laptop grant towards a Framework or another laptop
+> **Heads-up:** Commitment is still seeking approval and funding. Prizes, stock, eligibility and the stake rate are proposals—not guaranteed rewards.
 
-Smaller rewards available through the shop
+## What's in the website?
 
-Community-suggested prizes
+### For makers
 
-Participants who finish all 12 qualifying weeks can choose one grand reward. Prize availability depends on event approval, funding and stock.
+- Sign in using **Hack Club Auth**, then connect **Hackatime** to submit work.
+- Track weekly progress, project journals and shipped updates.
+- View your stakes balance and transaction history.
+- Browse the reward shop, suggest prizes and follow orders.
+- Control optional Slack outreach preferences.
 
-Features
+### For reviewers, organisers and admins
 
-For makers
+- Role-based dashboards and permissions.
+- Review queues, **journal reviews**, reviewer batches and review-a-thons.
+- Project tools for team details, double-dip investigations and user lookup.
+- Approval decisions, fraud escalation, rollbacks and audit logs.
+- Stake adjustments and CSV ledger exports.
+- Shop item images, inventory, regional pricing, refunds and fulfillment.
+- Optional Slack welcome messages and scheduled DM campaigns.
+- Owner-only budget tools and admin MCP integrations.
 
-Hack Club Auth sign-in and Hackatime integration
+> Some integrations require additional configuration and real-world testing; see **Project status** below.
 
-Personal dashboard, weekly ships and project journals
+## Tech stack
 
-Stake balance, transaction history and progress tracking
+- **Frontend:** HTML, CSS and JavaScript.
+- **Backend:** Cloudflare Workers.
+- **Storage:** SQLite-backed Cloudflare Durable Objects.
+- **Sign-in:** Hack Club Auth and Hackatime OAuth.
+- **Integrations:** Slack API, Cron Triggers and MCP (Streamable HTTP).
+- **Deployment:** Wrangler.
 
-Reward shop, regional prices and prize suggestions
+## Getting started
 
-Order history, shipment tracking and Slack outreach preferences
+You'll need Node.js and a Cloudflare account.
 
-For staff
-
-Separate admin, organiser and reviewer permissions
-
-Reviewer batches, journal reviews and review-a-thons
-
-Project search, team management and double-dip review tools
-
-Fraud escalation, decision rollbacks and staff audit history
-
-Stake adjustments and CSV ledger exports
-
-Shop inventory, item images, pricing, refunds and fulfillment
-
-Optional Slack welcome DMs and scheduled campaigns with opt-outs
-
-Owner-only budget management
-
-Admin MCP tools with OAuth and revocable manual tokens
-
-Tech stack
-
-HTML, CSS and JavaScript
-
-Cloudflare Workers and SQLite-backed Durable Objects
-
-Hack Club Auth and Hackatime OAuth
-
-Slack API and Cloudflare Cron Triggers
-
-MCP (Streamable HTTP)
-
-Wrangler
-
-Local development
-
-Open a terminal at the repository root. Node.js 24 is recommended for the included tests.
-
+```bash
+git clone https://github.com/itzdeep2/Commitment.git
+cd Commitment
 npm test
 npx wrangler dev
+```
 
-The database is initialized automatically. There is no separate D1 migration or frontend build step.
+The Durable Object initializes its database automatically. No separate D1 migration or frontend build command is needed.
 
-Authentication
+### Configure authentication
 
-Create applications in Hack Club Auth and Hackatime.
+Register your applications with [Hack Club Auth](https://auth.hackclub.com/developer/apps/new) and [Hackatime](https://hackatime.hackclub.com/oauth/applications), using these callback URIs for the production domain:
 
-Register these callback URLs, replacing the example hostname with your deployment domain.
-
+```text
 https://commitment.itzdeep2.workers.dev/auth/hackclub/callback
 https://commitment.itzdeep2.workers.dev/auth/hackatime/callback
+```
 
-Use email and slack_id for Hack Club Auth, and profile and read for Hackatime. Enable the confidential application and Hack Club Auth login options in Hackatime.
+For Hack Club Auth, request `email` and `slack_id`. For Hackatime, request `profile` and `read`, and use a confidential application with Hack Club Auth login enabled.
 
-Configure the following runtime secrets in Cloudflare, or use an untracked .dev.vars file for registered local development.
+Add the following **Worker runtime secrets** in Cloudflare (or use an untracked `.dev.vars` for local development):
 
-Variable
+| Variable | Purpose |
+|---|---|
+| `HC_ID` | Hack Club Auth client ID |
+| `HC_SECRET` | Hack Club Auth client secret |
+| `HT_ID` | Hackatime client ID |
+| `HT_SECRET` | Hackatime client secret |
+| `OWNER_EMAIL` | Primary email of the owner account |
 
-Description
+**Never commit** client secrets, bot tokens, bearer tokens or participant data to a public repository.
 
-HC_ID
+### Deploy to Cloudflare
 
-Hack Club Auth client ID
-
-HC_SECRET
-
-Hack Club Auth client secret
-
-HT_ID
-
-Hackatime client ID
-
-HT_SECRET
-
-Hackatime client secret
-
-OWNER_EMAIL
-
-Owner's Hack Club Auth primary email
-
-Never commit OAuth secrets, bot tokens, bearer tokens or private participant data.
-
-Deploy
-
+```bash
 npx wrangler deploy
+```
 
-For Cloudflare Git builds, use the repository root, leave the build command empty and use the deploy command above. Preserve the existing Durable Object binding and migration history when upgrading.
+For Git-based builds, use the repository root, leave the build command empty and use `npx wrangler deploy` as the deploy command. Preserve existing Durable Object bindings and migrations when updating a live deployment.
 
-See UPGRADE.md for Slack, batch management, MCP, budgets, regional pricing and fulfillment setup.
+## Project structure
 
-Project structure
+```text
+Commitment/
+├── public/          Website and dashboard UI
+├── worker.js        Cloudflare Worker entry point
+├── app.js           Authentication, submissions and rewards
+├── ops.js           Staff tools, journals, batches and Slack
+├── oauth.js         MCP authorization
+├── tools.js         Shop and budget MCP tools
+├── test.js          Automated tests
+└── wrangler.jsonc   Cloudflare configuration
+```
 
-commitment/
-├── public/          # Website, dashboard UI and assets
-├── worker.js        # Cloudflare Worker entry point
-├── app.js           # Authentication, submissions and rewards
-├── ops.js           # Staff tools, journals, batches and Slack
-├── oauth.js         # MCP authorization
-├── tools.js         # Shop and budget MCP tools
-├── test.js          # Automated tests
-├── wrangler.jsonc   # Cloudflare configuration
-└── UPGRADE.md       # Staff and integration setup
+## Project status
 
-Project status
+Commitment is **under active development** and gathering interest. We're aiming for **200 RSVPs before December 31, 2026** to seek approval.
 
-Commitment is currently under active development and seeking community interest.
+The participant dashboard, staff tools and shop have been implemented in the codebase. Live Hack Club Auth, Hackatime and Slack integrations still need credentials and end-to-end verification. Double-dip investigations are manual, budget imports require an adapter, and fulfillment is managed by staff rather than automatically shipped.
 
-The participant dashboard, staff tools and shop are implemented. Live OAuth and Slack integrations still need configured credentials and end-to-end testing. Double-dip checks are manual, budget imports require a separate adapter, and fulfillment is managed locally by staff.
+Found a bug or have an idea? [Open an issue](https://github.com/itzdeep2/Commitment/issues) or join **#commitment** on Hack Club Slack.
 
-We're aiming for 200 RSVPs before December 31, 2026. If you're interested in the event, share it with other makers!
+## Sponsors
 
-Sponsors
+We're looking for sponsors who want to support teen makers with funding, hardware, developer tools, hosting credits or other prizes.
 
-We're looking for sponsors to help make Commitment happen.
+If you're interested, reach out through **#commitment** in Hack Club Slack.
 
-If you'd like to support the event with funding, hardware, developer tools, hosting credits or other rewards, reach out in #commitment.
+## Credits
 
-Credits
+- [Hack Club](https://hackclub.com/) — community and [brand assets](https://hackclub.com/brand).
+- [Rawr](https://rawr.hackclub.com/) — community dinosaur artwork.
+- Hack Club Auth, Hackatime, Bricolage Grotesque, DM Sans, Caveat and Lucide icons.
 
-Hack Club — community and branding
-
-Rawr — community dinosaur artwork
-
-Hack Club Auth and Hackatime
-
-Bricolage Grotesque, DM Sans, Caveat and Lucide icons
+---
 
 <div align="center">
 
-  <a href="https://hackclub.com/">
-    <img src="https://assets.hackclub.com/icon-rounded.svg" width="60" alt="Hack Club H Logo">
-  </a>
+<a href="https://hackclub.com/">
+  <img src="https://assets.hackclub.com/icon-rounded.svg" width="60" alt="Hack Club H Logo">
+</a>
 
-Made with ❤️ by Dhritideep Pathak.
+**Made with ❤️ by Dhritideep Pathak.**
 
-A community-led YSWS project.
+*A community-led YSWS project.*
 
-Hack Club · Hack Club Brand
+[Hack Club](https://hackclub.com/) · [Hack Club Brand](https://hackclub.com/brand/) · [RSVP](https://rsvp.hackclub.community/commitment)
 
 </div>
