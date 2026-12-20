@@ -55,7 +55,7 @@ function studio() {
    .map((v) =>
      panel(`${v.image ? `<img class=product src="${esc(v.image)}" alt="">` : ""}<h3><a href="/projects/${v.id}">${esc(v.title)}</a></h3><p class=note>${esc(v.description)}</p>
  <p>${esc(v.sources.join(", ") || "No linked activity")} · ${hours(source.filter((x) => v.sources.includes(x.name)).reduce((sum, x) => sum + x.seconds, 0))} lifetime</p>
- <div class=row><a href="/projects/${v.id}">Edit</a><a href="/projects/${v.id}#journal">Devlogs</a><a class=btn href="/projects/${v.id}#submit">Submit project</a></div>`),
+ ${submission(v.id).summary}<div class=row><a href="/projects/${v.id}">Edit</a><a href="/projects/${v.id}#journal">Devlogs</a><a class=btn href="/projects/${v.id}#submit">${submission(v.id).cta}</a></div>`),
    )
    .join("")}</div>
  ${certificatePanel()}`;
@@ -70,7 +70,7 @@ function metrics() {
   return `<div class=meters>${[
     ["Makers", d.users.length],
     ["In review", d.queue.filter((x) => x.status === "pending").length],
-    ["Fraud review", d.queue.filter((x) => x.status === "fraud").length],
+    ["Escalations", d.queue.filter((x) => ["admin","fraud"].includes(x.status)).length],
     ["To fulfill", d.sales.filter((x) => x.status === "pending").length],
   ]
     .map(([label, n]) => `<div><b>${n}</b><br>${label}</div>`)
@@ -396,7 +396,7 @@ async function load() {
     $(location.hash)?.scrollIntoView();
 }
 function ship(s) {
-  return `<span class=pill>${s.evidence?.platform || "Other"}</span> <span class=pill>Week ${s.week} · ${s.status}</span><h3>${esc(s.title)}</h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open project ↗</a><p class=note>${esc(s.notes)}</p>${s.evidence ? `<p>${esc(s.evidence.description)}</p><p>Linked lifetime totals · ${s.evidence.sources.map((x) => esc(x.name) + " " + hours(x.seconds)).join(", ")}</p>` : ""}<p>${s.cap}h tracked across all projects · ${s.hours}h approved</p><p>${esc(s.feedback)}</p>`;
+  return `<span class=pill>${s.evidence?.platform || "Other"}</span> <span class=pill>Week ${s.week} · ${s.status === "pending" ? "In review" : s.status} · Attempt ${s.evidence?.attempt || 1}/3</span><h3>${esc(s.title)}</h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open project ↗</a><p class=note>${esc(s.notes)}</p>${s.evidence ? `<p>${esc(s.evidence.description)}</p><p>Linked lifetime totals · ${s.evidence.sources.map((x) => esc(x.name) + " " + hours(x.seconds)).join(", ")}</p>` : ""}<p>${s.cap}h tracked across all projects · ${s.hours}h approved</p><p>${esc(s.feedback)}</p>`;
 }
 const history = (rows) =>
   map(
@@ -461,7 +461,8 @@ function review(s) {
     s.uid !== m.uid &&
     (!claim || claim.uid === m.uid || m.role === "admin");
   return panel(
-    ship(s) +
+    ship(s) + attempts(s) +
+      (s.onTeam || s.uid === m.uid ? "<p>Read only · You’re on this project.</p>" : "") +
       (s.evidence?.cover
         ? `<img class=shot src="${esc(s.evidence.cover)}" alt=Cover>`
         : "") +
@@ -490,10 +491,11 @@ function reviews() {
   const rows = d.queue.filter(
     (s) =>
       ["pending", "fraud", "admin"].includes(s.status) &&
+      (tab !== "escalated" || ["admin","fraud"].includes(s.status)) &&
       (!query().has("mine") ||
         d.maker.claims.some((x) => x.uid === m.uid && x.id === s.id)),
   );
-  return `<h1>Review desk</h1><div class=ops><a href="/reviewer">All open</a><a href="/reviewer?mine=1">My claims</a><a href="/reviewer?tab=checks">My decisions & spot checks</a><a href="/reviewer?tab=race">Review-a-thon</a></div>
+  return `<h1>Review desk</h1><div class=ops><a href="/reviewer">All open</a><a href="/reviewer?mine=1">My claims</a>${m.role==="admin" ? '<a href="/reviewer?tab=escalated">Escalations</a>' : ""}<a href="/reviewer?tab=checks">My decisions & spot checks</a><a href="/reviewer?tab=race">Review-a-thon</a></div>
   ${
     tab === "checks"
       ? reports() +
@@ -503,8 +505,8 @@ function reviews() {
         ? panel(
             `<h2>${esc(d.maker.raceName || "Review-a-thon")}</h2>${d.cfg.finish ? "Ends " + when(d.cfg.finish) : "No competition yet"}${map(d.scores, (x) => `<p>${esc(x.actor.split("@")[0])} · ${x.n} ships</p>`)}`,
           )
-        : `<label>Filter by platform<select id=platformFilter><option value="">All platforms · ${rows.length}</option>${platforms.map((k) => `<option value="${k}">${k} · ${rows.filter((s) => (s.evidence?.platform || "Other") === k).length}</option>`).join("")}</select></label>
-  ${map(rows, (s) => `<details class=queueCard data-platform="${s.evidence?.platform || "Other"}" ${s.id === rows[0]?.id ? "open" : ""}><summary><b>${esc(s.title)}</b> · ${s.evidence?.platform || "Other"} · Week ${s.week} · ${s.cap}h · ${s.status} ${s.shipsCheck?.status === "possible" ? "· Check overlap" : ""}</summary>${review(s)}</details>`)}`
+        : `${!rows.length ? "<p>No submissions waiting in this view.</p>" : ""}<label>Filter by platform<select id=platformFilter><option value="">All platforms · ${rows.length}</option>${platforms.map((k) => `<option value="${k}">${k} · ${rows.filter((s) => (s.evidence?.platform || "Other") === k).length}</option>`).join("")}</select></label><p id=emptyFilter hidden>No submissions for this platform.</p>
+  ${map(rows, (s) => `<details class=queueCard data-platform="${s.evidence?.platform || "Other"}" ${s.id === rows[0]?.id ? "open" : ""}><summary><b>${esc(s.title)}</b> · ${s.evidence?.platform || "Other"} · Week ${s.week} · ${s.cap}h · Attempt ${s.evidence?.attempt || 1}/3 · ${s.status} ${s.shipsCheck?.status === "possible" ? "· Check overlap" : ""}</summary>${review(s)}</details>`)}`
   }`;
 }
 function item(i = {}) {
@@ -530,7 +532,7 @@ function item(i = {}) {
   );
 }
 function admin() {
-  return `<h1>Event office</h1>${metrics()}
+  return `<h1>Event office</h1><div class="row split quick"><strong>Submissions ${d.maker.open ? "open" : "closed"} · ${d.week >= 1 && d.week <= 12 ? "Week " + d.week : "No active week"}</strong><a href="/reviewer">Review queue →</a><a href="/reviewer?tab=escalated">Admin & fraud referrals →</a></div>${metrics()}
 <div class=builds>${[
     ["people", "People & roles", "Manage accounts, permissions and stakes"],
     ["decisions", "Staff decisions", "Score reviews and leave feedback"],
@@ -593,6 +595,9 @@ document.addEventListener("input", (e) => {
           )),
       );
 });
+document.addEventListener("input", e => {
+  if (page.startsWith("projects/") && e.target.form) e.target.form.dataset.dirty = "yes";
+});
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target,
@@ -621,7 +626,16 @@ document.addEventListener("submit", async (e) => {
     !confirm(f.querySelector("button:not([type])").textContent + "?")
   )
     return;
-  f.querySelector("button:not([type])").disabled = true;
+  if (f.dataset.busy) return;
+  if (page === "reviewer" && [...document.querySelectorAll("form[data-action=review]")].some(x => x !== f) &&
+      !confirm("This action reloads the queue and discards other open review drafts. Continue?")) return;
+  if (a === "ship" && document.querySelector('form[data-dirty]:not([data-action=ship])'))
+    return notice("Save your project edits and publish any unfinished devlog first.");
+  f.dataset.busy = "yes";
+  const submitButton = f.querySelector("button:not([type])");
+  const original = submitButton.textContent;
+  submitButton.disabled = true;
+  if (a === "ship") submitButton.textContent = "Submitting…";
   try {
     if (a === "review" && f.dataset.used) b.macro = f.dataset.used;
     if (a === "review" && b.status === "approved")
@@ -667,11 +681,29 @@ document.addEventListener("submit", async (e) => {
     if (!r.ok) throw Error((await r.json()).error);
     if (a === "logout") return location.assign("/");
     const result = await r.json();
-    if (a === "maker" && b.mode === "build" && result.ref)
+    if (a === "maker" && b.mode === "build" && result.ref && page === "projects/new")
       return location.assign("/projects/" + result.ref);
     if (a === "oauth/approve") return location.assign(result.url);
     f.closest("dialog")?.close();
+    const platformFilter = $("#platformFilter")?.value;
+    const drafts = page.startsWith("projects/") ? [...document.querySelectorAll("form[data-dirty]")].filter(x => x !== f) : [];
     await load();
+    if (platformFilter && $("#platformFilter")) {
+      $("#platformFilter").value = platformFilter;
+      $("#platformFilter").dispatchEvent(new Event("change", { bubbles:true }));
+    }
+    for (const draft of drafts) {
+      const fresh = document.querySelector('form[data-action="' + draft.dataset.action + '"]');
+      if (!fresh) continue;
+      if (draft.dataset.action === "ship") {
+        if (draft.elements.attempt.value !== fresh.elements.attempt.value ||
+            draft.elements.week.value !== fresh.elements.week.value) continue;
+        draft.elements.ready.checked = false;
+      }
+      fresh.replaceWith(draft);
+    }
+    if (a === "maker" && b.mode === "build" && $("form[data-action=ship][data-dirty]")) $("#submit")?.scrollIntoView();
+    if (a === "ship" || a === "ops/journal") $("#submit")?.scrollIntoView();
     if (a === "ops/tool" || a === "ops/mint") {
       const dialog = document.createElement("dialog");
       dialog.innerHTML = "<button>Close</button><pre></pre>";
@@ -683,11 +715,13 @@ document.addEventListener("submit", async (e) => {
       document.body.append(dialog);
       dialog.showModal();
     }
-    notice("Saved ✓");
+    notice(a === "ship" ? "Submitted ✓ · In review" : a === "ops/journal" ? "Devlog published ✓" : a === "review" ? "Decision saved · " + b.status : "Saved ✓");
   } catch (err) {
     notice(err.message);
   } finally {
-    f.querySelector("button:not([type])").disabled = false;
+    delete f.dataset.busy;
+    submitButton.disabled = false;
+    submitButton.textContent = original;
   }
 });
 const platforms = ["Windows", "macOS", "Web", "Other"];
@@ -712,23 +746,86 @@ function picker(kind) {
  <input type=file name=attachments data-upload="${kind}" accept="${accept}" ${kind === "proof" ? "" : "multiple"}></label><small>Choose, drop or paste here · 6 MB/image · 48 MB/video</small>
  ${kind === "proof" ? '<button type=button data-paste="yes">Paste video</button>' : ""}<div class=preview></div></div>`;
 }
+function shipChecklist(p, logs) {
+  const items = [
+    [!!p, "Project saved"],
+    [!!p?.description?.trim(), "Description written"],
+    [!!p?.image, "Cover image (recommended)"],
+    [!!(m.linked && p?.sources?.length), "Hackatime connected and a project linked"],
+    [logs.length > 0, "At least one devlog (optional, but reviewers use it to check your hours)"],
+  ];
+  return `<ul class=checks>${items
+    .map(([ok, t]) => `<li class="${ok ? "good" : "todo"}"><b>${ok ? "✓" : "○"}</b> ${t}</li>`)
+    .join("")}</ul>`;
+}
+function submission(id) {
+  const slot = d.ships.find(x => x.week === d.week);
+  const current = slot?.evidence?.project === id ? slot : null;
+  const count = current ? current.evidence.attempt || 1 : 0;
+  const retry = current && ["changes","rejected"].includes(current.status);
+  const active = d.week >= 1 && d.week <= 12;
+  const other = slot && !current;
+  const label = other ? "Week already used" : !current ? "Draft" :
+    ({approved:"Approved", changes:"Changes requested", rejected:"Rejected"})[current.status] || "In review";
+  const message = other ? `You submitted “${esc(slot.title)}” this week. Only one project can use this week’s slot.` :
+    label === "In review" ? "Your submission is in the queue. A reviewer will look at it soon. No need to submit again." :
+    label === "Approved" ? `${current.hours} hours approved. You’re done for this week.` :
+    retry && count >= 3 ? "All three attempts used this week. Contact the team on Slack if you need help." :
+    !active ? "There’s no active week. You can still save projects and publish devlogs." :
+    !d.maker.open ? "Submissions are closed. Saved projects and devlogs are safe." :
+    retry ? "Read the feedback below, save your fixes and submit an updated version." :
+    "One project per week. You can make up to two corrections after feedback.";
+  const allowed = active && !other && (!current || retry && count < 3);
+  const cta = allowed && d.maker.open ? retry ? "Submit revision" : "Submit project" : "View status";
+  const summary = `<div class="receipt" role=status><strong>${label}</strong> ${active ? "· Week " + d.week : ""}${count ? " · Attempt " + count + " of 3" : ""}
+    <p>${message}</p>${current?.feedback ? "<p><b>Reviewer feedback</b><br>" + esc(current.feedback) + "</p>" : ""}
+    ${current?.evidence.submittedAt ? "<small>Submitted " + when(current.evidence.submittedAt) + "</small>" : ""}</div>`;
+  return {current, count, allowed, label, summary, cta};
+}
+function attempts(s) {
+  return s?.evidence?.history?.length ? `<details><summary>Earlier attempts (${s.evidence.history.length})</summary>${s.evidence.history.map(a => `<p>Attempt ${a.attempt} · ${esc(a.status)} · ${a.at ? when(a.at) : ""}<br>${esc(a.notes)}<br><b>Feedback</b> ${esc(a.feedback)}</p>`).join("")}</details>` : "";
+}
 function projectPage() {
   const id = page.split("/")[1],
     p = d.maker.builds.find((v) => v.id === id);
   if (id !== "new" && !p) return '<a href="/dashboard">Back to projects</a>';
-  const prior = d.ships.find((s) => s.week === d.week);
-  const current = prior?.evidence?.project === id ? prior : null;
-  const shipReady = !prior || ["changes", "rejected"].includes(prior.status);
+  const {current, count, allowed, label, summary, cta} = submission(id);
+  const old = d.ships.filter(s => s.evidence?.project === id && s.week !== d.week);
   const logs = d.extra.journals.filter(
     (x) => x.uid === m.uid && x.project === id,
   );
-  const locked = `<div class=row><span class=locked tabindex=0><button disabled>Submit project</button><span role=tooltip>Submissions aren’t open yet. Join #commitment on Slack for updates.</span></span><a class=slack href="https://hackclub.enterprise.slack.com/archives/C0CPFSMESA2"><img width=20 src="/slack.svg" alt=""> Join #commitment ↗</a></div>`;
+  const locked = `<div class=row><span class=locked tabindex=0><button disabled>Submit project</button><span role=tooltip>Submissions aren’t open yet. Your project and devlogs are saved. Join #commitment on Slack for updates.</span></span><a class=slack href="https://hackclub.enterprise.slack.com/archives/C0CPFSMESA2"><img width=20 src="/slack.svg" alt=""> Join #commitment ↗</a></div>`;
+  const submitBody = !p
+    ? "<p>Save your project first.</p><button disabled>Submit project</button>"
+    : !allowed ? ""
+    : !m.linked || !p.sources.length
+      ? '<p>Connect Hackatime and select a linked project above.</p><button disabled>Submit project</button>'
+      : form(
+              "ship",
+              hidden("week", d.week) + hidden("attempt", count) +
+              hidden("project", id) +
+                field("url", "Project or demo URL", "url", current?.url) +
+                field("repo", "Repository URL (optional)", "url", current?.evidence?.repo, "") +
+                `<fieldset><legend>Platform</legend>${platforms.map((k) => `<label class=pick><input required type=radio name=platform value="${k}" ${current?.evidence?.platform === k ? "checked" : ""}>${k}</label>`).join("")}</fieldset>` +
+                area("notes", "Note to reviewer: what changed this week?") +
+                `<label class=pick><input required type=checkbox name=ready>I saved my edits and this is not a school assignment or paid Hack Club work.</label>`,
+              cta,
+            );
+  const submit = panel(
+    `<h2 id=submit>${allowed ? count ? "Send a revision" : "Ready to submit?" : label}</h2>` +
+    (p ? summary + attempts(current) : "") +
+    (allowed ? shipChecklist(p, logs) : "") +
+    (!d.maker.open && allowed ? locked : submitBody) +
+    (current ? `<p><a href="/projects/${id}?refresh=1#submit">Refresh status ↻</a> · <a href="https://hackclub.enterprise.slack.com/archives/C0CPFSMESA2">Help in #commitment ↗</a></p>` : "") +
+    (old.length ? `<details><summary>Past weeks</summary>${old.map(x => ship(x) + attempts(x)).join("")}</details>` : ""),
+  );
+  const devlogs = p
+    ? `<section id=journal>${panel("<h2>Write a devlog</h2>" + form("ops/journal", hidden("project", id) + area("body", "What did you build or learn?") + picker("journal") + field("images", "Additional HTTPS links", "text", "", ""), "Publish devlog") + `<p class=note>Done writing? <a class=btn href="#submit">${cta} ↓</a></p>`)}<h2>Devlogs · ${logs.length}</h2>${map(logs, journal)}</section>`
+    : "<p>Save to start your devlog.</p>";
   return `<a href="/dashboard">← All projects</a><h1>${esc(p?.title || "New project")}</h1>
+ ${p ? `<div class="row split quick"><strong>${label}${count ? " · Attempt " + count + "/3" : ""}</strong><a class=btn href="#submit">${cta} ↓</a></div>` : ""}
  <div class=workspace><div>${panel(`<h2>Project details</h2>${p?.image ? `<img class=product src="${esc(p.image)}" alt="Cover">` : ""}${buildEditor(p)}`)}</div>
- <div>${panel(`<h2 id=submit>Weekly submission</h2><p>One update per week across your projects. Save edits before submitting.</p>
- ${prior ? `<p>${esc(prior.title)} · ${prior.status} · ${esc(prior.feedback)}</p>` : ""}
- ${!d.maker.open ? locked : !p ? "Save your project first." : !shipReady ? "This week’s update is already in." : !(d.week >= 1 && d.week <= 12) ? "No active week." : !m.linked || !p.sources.length ? "Connect Hackatime and save a linked project." : form("ship", hidden("project", id) + field("url", "Project or demo URL", "url", current?.url) + field("repo", "Repository URL (optional)", "url", current?.evidence?.repo, "") + `<fieldset><legend>Platform</legend>${platforms.map((k) => `<label class=pick><input required type=radio name=platform value="${k}">${k}</label>`).join("")}</fieldset>` + area("notes", "What changed this week?"), "Submit project")}`)}
- ${p ? `<section id=journal>${panel("<h2>Write a devlog</h2>" + form("ops/journal", hidden("project", id) + area("body", "What did you build or learn?") + picker("journal") + field("images", "Additional HTTPS links", "text", "", ""), "Publish devlog"))}<h2>Devlogs · ${logs.length}</h2>${map(logs, journal)}</section>` : "Save to start your devlog."}</div></div>`;
+ <div>${devlogs}${submit}</div></div>`;
 }
 const macros = {
   "Bare README":
@@ -765,7 +862,7 @@ function decisionForm(s, status) {
     s.manualCheck === "flagged";
   return form(
     "review",
-    hidden("status", status) +
+    hidden("attempt", s.evidence?.attempt || 1) + hidden("status", status) +
       hidden("pasted", "no") +
       (move
         ? area("internal", "Explanation · staff only")
@@ -827,7 +924,7 @@ function reports(admin = false) {
    (
      x,
    ) => `<details data-match="${esc([x.title, x.email, x.status, x.feedback].join(" "))}"><summary>${esc(x.title)} · ${x.status} · ${esc(x.email)} · ${x.spot ? x.spot.score + "/10" : "Unscored"}</summary>
- <p>Week ${x.week} · ${when(x.at)} · ${x.hours}/${x.cap} h · ${x.amount} stakes · ×${x.factor} · Reward deduction ${x.deduction} h</p>
+ <p>Week ${x.week} · Attempt ${x.attempt || 1} · ${when(x.at)} · ${x.hours}/${x.cap} h · ${x.amount} stakes · ×${x.factor} · Reward deduction ${x.deduction} h</p>
  <a href="${esc(x.url)}" target="_blank" rel=noreferrer>Open submission</a>
  <p>Text paste observed · ${x.pasted ? "Yes" : "No"} · Macro · ${esc(x.macro || "None")}</p>
  ${x.video ? previews([x.video]) : ""}
@@ -909,6 +1006,7 @@ function setFiles(zone, files) {
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (el.dataset.upload) {
+    if (page.startsWith("projects/")) el.form.dataset.dirty = "yes";
     const preview = el.closest(".drop").querySelector(".preview");
     preview.replaceChildren();
     for (const file of el.files) {
@@ -925,12 +1023,13 @@ document.addEventListener("change", (e) => {
     el.form.elements.feedback.value = macros[el.value];
     el.form.dataset.used = el.value;
   }
-  if (el.id === "platformFilter")
-    document
-      .querySelectorAll("[data-platform]")
-      .forEach(
-        (x) => (x.hidden = !!el.value && el.value !== x.dataset.platform),
-      );
+  if (el.id === "platformFilter") {
+    const cards = [...document.querySelectorAll("[data-platform]")];
+    for (const x of cards) x.hidden = !!el.value && el.value !== x.dataset.platform;
+    const first = cards.find(x => !x.hidden);
+    if (first && !cards.some(x => x.open && !x.hidden)) first.open = true;
+    $("#emptyFilter").hidden = !!first || !cards.length;
+  }
 });
 document.addEventListener("input", (e) => {
   const el = e.target;
@@ -985,7 +1084,7 @@ document.addEventListener("keydown", (e) => {
     e.target.closest(".verdict") ||
     document.querySelector(".verdict:focus-within") ||
     document.querySelector(".verdict:hover") ||
-    document.querySelector(".queueCard[open] .verdict");
+    document.querySelector(".queueCard[open]:not([hidden]) .verdict");
   if (!host || (e.target.closest("form") && !e.target.closest(".verdict")))
     return;
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {

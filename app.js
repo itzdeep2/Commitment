@@ -334,6 +334,8 @@ export class App {
         for (const o of result.orders)
           o.shipments = c.get("purchase", o.id)?.shipments || [];
       }
+      for (const ship of result.ships || [])
+        if (["admin", "fraud"].includes(ship.status)) ship.status = "pending";
       if (admin)
         for (const o of result.sales)
           o.shipments = c.get("purchase", o.id)?.shipments || [];
@@ -475,6 +477,20 @@ export class App {
       return json({ ok: true });
     }
     if (act === "ship") {
+      check(b.ready === "on", "Confirm that this work is eligible.");
+      const slot = () => one("select * from ships where uid=? and week=?", uid, week);
+      function validateSlot(existing) {
+        const prev = existing && c.get("evidence", existing.id);
+        check(!existing || ["changes", "rejected"].includes(existing.status),
+          "Already submitted this week. Refresh to see your status.");
+        check(!prev?.project || prev.project === b.project, "Revise the original project for this week.");
+        const count = existing ? prev?.attempt || 1 : 0;
+        check(count < 3, "All three attempts used this week.");
+        check(Number(b.attempt ?? 0) === count && (!b.week || Number(b.week) === week),
+          "Your submission changed. Refresh before sending again.");
+        return count;
+      }
+      validateSlot(slot());
       check(c.get("settings", "ships")?.open, "Submissions are closed");
       check(
         session.token && week >= 1 && week <= 12,
@@ -511,19 +527,18 @@ export class App {
       );
       const url = link("url"),
         repo = b.repo ? link("repo") : "";
-      const existing = one(
-        "select * from ships where uid=? and week=?",
-        uid,
-        week,
-      );
-      check(
-        !existing || ["rejected", "changes"].includes(existing.status),
-        "Already shipped this week",
-      );
       const version = id();
       let shipId;
       tx(() => {
         check(c.get("settings", "ships")?.open, "Submissions are closed");
+        const existing = slot();
+        const attempt = validateSlot(existing) + 1;
+        const prev = existing && c.get("evidence", existing.id);
+        const history = prev?.history || [];
+        if (existing) history.push({
+          attempt: attempt - 1, status: existing.status, feedback: existing.feedback,
+          notes: existing.notes, at: prev?.decidedAt || null,
+        });
         const saved = one(
           "insert into ships values(?,?,?,?,?,?,?,'pending',0,'') on conflict(uid,week) do update set title=excluded.title,url=excluded.url,notes=excluded.notes,cap=excluded.cap,status='pending',feedback='' where ships.status in ('rejected','changes') returning id",
           id(),
@@ -550,6 +565,7 @@ export class App {
             c.put("project", { ...team, check: "unchecked", notes: "" });
         }
         c.put("evidence", {
+          attempt, history, submittedAt: Date.now(), attested: true,
           repo,
           platform,
           gallery: project.gallery || [],
@@ -641,6 +657,10 @@ export class App {
             s.uid !== uid,
           "Cannot review your own ship",
         );
+        const snapshot = c.get("evidence", target);
+        if (snapshot?.attempt && act === "review")
+          check(Number(b.attempt) === snapshot.attempt, "A newer attempt is waiting. Refresh the queue.");
+        if (snapshot) c.put("evidence", { ...snapshot, decidedAt: act === "rollback" ? null : Date.now() });
         const claim = c.get("claim", target);
         check(admin || !claim || claim.uid === uid, "Already claimed");
         c.del("claim", target);

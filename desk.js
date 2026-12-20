@@ -260,6 +260,7 @@ export function record(c, b, s, str, hours) {
   const report = {
     id: uuid(),
     ship: s.id,
+    attempt: c.get("evidence", s.id)?.attempt || 1,
     title: s.title,
     week: s.week,
     cap: s.cap,

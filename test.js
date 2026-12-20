@@ -55,6 +55,7 @@ await root("start", { start: new Date().toISOString().slice(0, 10) });
 await root("race", { days: 7 });
 assert.equal((await run("reader", "state")).users, undefined);
 const ship = {
+  ready: "on",
   platform: "Web",
   url: "https://example.org",
   title: "Game",
@@ -111,6 +112,33 @@ await maker("ops/journal", { id: ship.project, body: "Early progress" });
 await maker("ship", ship, 400);
 await maker("maker", { mode: "gate", open: "yes" }, 400);
 await root("maker", { mode: "gate", open: "yes" });
+if (process.argv.includes("--attempts")) {
+  await maker("ship", {...ship, ready: undefined}, 400);
+  await maker("ship", {...ship, week: 2}, 400);
+  const responses = await Promise.all([req("maker", "/api/ship", ship), req("maker", "/api/ship", ship)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200,400]);
+  const status = async () => (await maker("state")).ships[0];
+  const target = (await status()).id;
+  await maker("maker", {mode:"build", title:"Different", description:"A different project", sources:["Game"]});
+  const other = (await maker("state")).maker.builds.find(x => x.title==="Different");
+  for (const attempt of [1,2,3]) {
+    const review = {id: target, attempt, status: attempt===2 ? "rejected":"changes", feedback:"Fix " + attempt};
+    assert.equal((await status()).evidence.attempt, attempt);
+    assert.equal((await status()).status, "pending");
+    await maker("ship", {...ship,attempt},400);
+    await run("reader","review",{...review, attempt:attempt-1},400);
+    await run("reader","review",review);
+    await maker("ship",{...ship,attempt,project:other.id},400);
+    await maker("ship",ship,400);
+    await maker("ship",{...ship,attempt},attempt===3 ? 400 : 200);
+  }
+  const last = await status();
+  assert.equal(last.feedback,"Fix 3");
+  assert.deepEqual(last.evidence.history.map(x=>x.feedback),["Fix 1","Fix 2"]);
+  assert.equal((await maker("state")).ships.length,1);
+  console.log("Passed: simultaneous submits, stale tabs, same-project corrections, feedback history and three-attempt cap");
+  process.exit(0);
+}
 await maker("ship", ship);
 await maker("ship", ship, 400);
 const id = (await maker("state")).ships[0].id;
@@ -146,6 +174,7 @@ const segment = await app.handle(
 assert.equal(segment.status, 206);
 assert.equal((await segment.arrayBuffer()).byteLength, 16);
 const decision = {
+  attempt: 1,
   video,
   technical: "Testing the weekly game mechanics and scoring",
   justification:

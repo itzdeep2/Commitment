@@ -777,3 +777,14 @@ dialog::backdrop {
     padding: 14px;
   }
 }
+
+.checks{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:6px}
+.checks li.good b{color:#1f9d55}
+.checks li.todo b{color:#767882}
+#submit{scroll-margin-top:80px}
+.receipt,.quick{padding:14px 18px;border:1px solid #c9bea6;border-radius:14px;background:#fff9e9;color:#392c25;margin:14px 0;overflow-wrap:anywhere}
+.receipt p{margin:6px 0;white-space:pre-wrap}
+.receipt strong,.quick strong{font-size:1.13em}
+.receipt small{opacity:.8}
+#app .workspace>div{min-width:0}
+#app .quick{flex-wrap:wrap}

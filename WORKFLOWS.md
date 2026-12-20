@@ -35,3 +35,13 @@
 Images up to 6 MiB, videos up to 48 MiB. JPG, PNG, WebP, MP4, MOV and WebM are accepted. Playback and clipboard support depend on the browser and codec. Use file selection or drag and drop if paste is unavailable. Up to eight files per devlog or gallery. The cover uses the existing compressed image flow.
 
 Media uses 512 KiB chunks in the existing SQLite Durable Object. The app limits file storage to 256 MiB per maker or 2 GiB per staff account, subject to lower Cloudflare plan limits. This is a small-event setup. Failed forms can leave uploaded files behind and removing an attachment does not delete stored bytes. There is no automatic purge. Establish a retention policy and monitor total storage and Worker memory before opening uploads broadly. Consider separate object storage for larger events. The app checks file signatures, not video contents. Review recordings manually.
+
+## Submission receipts and corrections
+
+Each maker gets one weekly slot. The initial submission counts as attempt 1. Only a request for changes or rejection unlocks another attempt, on the same project and in the same event week. Attempt 3 is the final one. An existing submission without a recorded count starts at 1. Older overwritten revisions cannot be reconstructed. Rolling back a decision returns that attempt to review. It does not grant an extra attempt.
+
+The dashboard and the project summary link to the receipt. Use Refresh status after the reviewer responds. Check the past weeks section for decisions after a week rolls over. A staff referral stays in review for the maker. Admins can open /reviewer?tab=escalated from the event office. Staff see previous feedback on revisions and attempt numbers on new decisions. The cover and devlog are optional. Confirm eligibility each time you send work. Save project edits and publish unfinished devlogs before submitting. Unsaved fields can survive another form saving on this page, but leaving or reloading the page discards them.
+
+## Local workflow checks
+
+Run npm test with Node 24. The second pass exercises simultaneous requests, stale decisions, weekly ownership and the attempt limit. For the optional Chromium smoke test, install Python Playwright with Chromium and FFmpeg with libvpx. Run sh tests/browser.sh on a development machine. Set CHROMIUM_PATH to use a local Chromium executable. The test server binds to loopback port 3923 and uses synthetic accounts in memory with simulated external API responses. Never expose the fixture server or put tests under public. Deploy the Worker from the repository root. Keep your current Worker configuration and secrets.
