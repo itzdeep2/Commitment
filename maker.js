@@ -1,3 +1,4 @@
+import { files } from "./desk.js";
 import qr from "./qrcode.mjs";
 import { ok, uuid } from "./ops.js";
 export async function sync(c, token) {
@@ -18,7 +19,7 @@ export async function sync(c, token) {
 }
 export function certificate(c, uid) {
   const hours = c.one(
-    "select coalesce(sum(hours),0) n from ships where uid=? and status='approved'",
+    "select round(coalesce(sum(hours),0),2) n from ships where uid=? and status='approved'",
     uid,
   ).n;
   const profile = c.get("dedication", uid);
@@ -146,7 +147,7 @@ export function change(c, b, str, log) {
           ),
         "Refresh your project list",
       );
-      const image = String(b.image || prev?.image || "");
+      const image = b.remove ? "" : String(b.image || prev?.image || "");
       ok(
         !image ||
           /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(image),
@@ -159,9 +160,10 @@ export function change(c, b, str, log) {
         title: str("title", 100),
         description: str("description", 2000),
         image,
+        gallery: files(c, b.assets || [], "gallery"),
         sources: [...new Set(claims)],
       });
-      return;
+      return ref;
     }
     case "claim":
     case "release": {
@@ -193,7 +195,7 @@ export function change(c, b, str, log) {
       return;
     }
     case "gate":
-      ok(c.owner);
+      ok(admin);
       put("settings", { id: "ships", open: b.open === "yes" });
       log("Submissions " + b.open);
       return;

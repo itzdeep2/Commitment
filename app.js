@@ -1,3 +1,4 @@
+import { media, details, manage, record } from "./desk.js";
 import { checkShips } from "./ships.js";
 import { sync, verify, certificate, change, makerState } from "./maker.js";
 import { context, operation, extraState, slack } from "./ops.js";
@@ -37,6 +38,7 @@ export class App {
     this.tx = tx;
     this.env = env;
     for (const s of [
+      "parts(id text,n integer,bytes blob,primary key(id,n))",
       "users(uid text primary key,email text,slack text,ht text unique)",
       "extra(kind text,k text,data text,primary key(kind,k))",
       "roles(handle text primary key,role text)",
@@ -109,6 +111,9 @@ export class App {
     const admin = role === "admin",
       staff = admin || role === "reviewer" || role === "organiser";
     const c = context(this, user, role, owner);
+    if (uid && c.get("ban", uid))
+      return new Response("Account suspended", { status: 403 });
+    if (p.startsWith("/api/media/")) return media(c, req, u);
     if (p.startsWith("/verify/")) return verify(c, u);
     if (
       p === "/admin" ||
@@ -232,6 +237,10 @@ export class App {
       }
       const a = data.identity;
       check(a?.id && a.primary_email, "Allow email access to sign in");
+      if (c.get("ban", String(a.id)))
+        return new Response("Account suspended. Contact #commitment.", {
+          status: 403,
+        });
       const fresh = id(),
         first = !one("select uid from users where uid=?", String(a.id));
       tx(() => {
@@ -266,7 +275,7 @@ export class App {
       one("select coalesce(sum(delta),0) n from ledger where uid=?", x).n;
     const totals = (x) =>
       one(
-        "select coalesce(sum(hours),0) hours,count(case when hours>=10 then 1 end) weeks from ships where uid=? and status='approved'",
+        "select round(coalesce(sum(hours),0),2) hours,count(case when hours>=10 then 1 end) weeks from ships where uid=? and status='approved'",
         x,
       );
     const json = (x) =>
@@ -344,6 +353,7 @@ export class App {
         row.shipsCheck = c.get("shipsCheck", row.id);
         row.manualCheck = c.get("project", row.id)?.check;
       }
+      if (uid) details(c, result);
       return json(result);
     }
     check(
@@ -395,8 +405,15 @@ export class App {
       q("delete from sessions where sid=?", sid);
       return go("/", cookie("session", "", 0));
     }
+    if (["ban", "delivery", "spot"].includes(act)) {
+      tx(() => manage(c, act, b, target, str, log));
+      return json({ ok: true });
+    }
     if (act === "tracking") {
-      check(admin && one("select id from orders where id=?", target));
+      check(
+        admin &&
+          one("select id from orders where id=? and status='pending'", target),
+      );
       const v = c.get("purchase", target) || { id: target };
       const shipment = {
         at: now,
@@ -411,8 +428,8 @@ export class App {
       return json({ ok: true });
     }
     if (act === "maker" && b.mode !== "order") {
-      tx(() => change(c, b, str, log));
-      return json({ ok: true });
+      const ref = tx(() => change(c, b, str, log));
+      return json({ ok: true, ref });
     }
     if (act === "refresh") {
       check(session.token, "Connect Hackatime first");
@@ -421,19 +438,41 @@ export class App {
       return json({ ok: true });
     }
     if (act === "recheck") {
-      const s = one("select * from ships where id=?",target);
-      check(staff && s && (admin || s.status==="pending"));
-      if(role==="reviewer") check(!c.all("batch").some(v=>!v.closed && v.assignee!==user.email && v.ids.includes(target)));
-      const ev = c.get("evidence",target);
-      const prior = c.get("shipsCheck",target);
-      const result = await checkShips(s.url,ev?.repo,ev?.description);
-      tx(()=>{
-        check(c.get("shipsCheck",target)?.version === prior?.version,"Submission changed. Reload.");
-        c.put("shipsCheck",{id:target,version:id(), ...result,
-          previous:result.status==="unavailable" ? (prior?.status==="possible" ? prior.matches : prior?.previous) : undefined});
-        log("Ships · "+result.status);
+      const s = one("select * from ships where id=?", target);
+      check(staff && s && (admin || s.status === "pending"));
+      if (role === "reviewer")
+        check(
+          !c
+            .all("batch")
+            .some(
+              (v) =>
+                !v.closed &&
+                v.assignee !== user.email &&
+                v.ids.includes(target),
+            ),
+        );
+      const ev = c.get("evidence", target);
+      const prior = c.get("shipsCheck", target);
+      const result = await checkShips(s.url, ev?.repo, ev?.description);
+      tx(() => {
+        check(
+          c.get("shipsCheck", target)?.version === prior?.version,
+          "Submission changed. Reload.",
+        );
+        c.put("shipsCheck", {
+          id: target,
+          version: id(),
+          ...result,
+          previous:
+            result.status === "unavailable"
+              ? prior?.status === "possible"
+                ? prior.matches
+                : prior?.previous
+              : undefined,
+        });
+        log("Ships · " + result.status);
       });
-      return json({ok:true});
+      return json({ ok: true });
     }
     if (act === "ship") {
       check(c.get("settings", "ships")?.open, "Submissions are closed");
@@ -450,8 +489,8 @@ export class App {
           date(now),
         { headers: { Authorization: "Bearer " + session.token } },
       );
-      const cap = Math.floor(stats.total_seconds / 3600);
-      check(cap >= 1 && cap <= 168, "At least one tracked hour required");
+      const cap = Math.floor(stats.total_seconds / 36) / 100;
+      check(cap >= 0.01 && cap <= 168, "Tracked time required");
       check(c.get("settings", "ships")?.open, "Submissions are closed");
       const project = c.get("build", String(b.project || ""));
       check(
@@ -465,15 +504,28 @@ export class App {
         evidence.every(Boolean),
         "Refresh Hackatime and update your project",
       );
-      const url = link("url"), repo = b.repo ? link("repo") : "";
-      const existing = one("select * from ships where uid=? and week=?",uid,week);
-      check(!existing || existing.status==="rejected","Already shipped this week");
+      const platform = str("platform");
+      check(
+        ["Windows", "macOS", "Web", "Other"].includes(platform),
+        "Choose a platform",
+      );
+      const url = link("url"),
+        repo = b.repo ? link("repo") : "";
+      const existing = one(
+        "select * from ships where uid=? and week=?",
+        uid,
+        week,
+      );
+      check(
+        !existing || ["rejected", "changes"].includes(existing.status),
+        "Already shipped this week",
+      );
       const version = id();
       let shipId;
       tx(() => {
-        check(c.get("settings","ships")?.open,"Submissions are closed");
+        check(c.get("settings", "ships")?.open, "Submissions are closed");
         const saved = one(
-          "insert into ships values(?,?,?,?,?,?,?,'pending',0,'') on conflict(uid,week) do update set title=excluded.title,url=excluded.url,notes=excluded.notes,cap=excluded.cap,status='pending',feedback='' where ships.status='rejected' returning id",
+          "insert into ships values(?,?,?,?,?,?,?,'pending',0,'') on conflict(uid,week) do update set title=excluded.title,url=excluded.url,notes=excluded.notes,cap=excluded.cap,status='pending',feedback='' where ships.status in ('rejected','changes') returning id",
           id(),
           uid,
           week,
@@ -484,9 +536,24 @@ export class App {
         );
         check(saved, "Already shipped this week");
         shipId = saved.id;
-        c.put("shipsCheck",{id:shipId,version,status:"checking",at:Date.now(),matches:[]});
+        c.put("shipsCheck", {
+          id: shipId,
+          version,
+          status: "checking",
+          at: Date.now(),
+          matches: [],
+        });
+        if (existing) {
+          c.del("last", saved.id);
+          const team = c.get("project", saved.id);
+          if (team)
+            c.put("project", { ...team, check: "unchecked", notes: "" });
+        }
         c.put("evidence", {
           repo,
+          platform,
+          gallery: project.gallery || [],
+          cover: project.image,
           id: saved.id,
           project: project.id,
           description: project.description,
@@ -494,9 +561,9 @@ export class App {
         });
       });
       // Save first. A slow or unavailable feed must not lose the weekly submission.
-      const scan = checkShips(url,repo,project.description).then(result=>{
-        if (c.get("shipsCheck",shipId)?.version === version)
-          c.put("shipsCheck",{id:shipId,version:id(),...result});
+      const scan = checkShips(url, repo, project.description).then((result) => {
+        if (c.get("shipsCheck", shipId)?.version === version)
+          c.put("shipsCheck", { id: shipId, version: id(), ...result });
       });
       if (this.waitUntil) this.waitUntil(scan);
       else await scan;
@@ -589,19 +656,46 @@ export class App {
             "update ships set status='pending',hours=0,feedback='' where id=?",
             target,
           );
+          c.del("last", target);
           log(str("reason"));
           return;
         }
-        check(s.status === "pending" || (admin && s.status === "fraud"));
+        check(
+          s.status === "pending" ||
+            (admin && ["admin", "fraud"].includes(s.status)),
+        );
         const status = str("status"),
-          hours = status === "approved" ? num("hours", 1, s.cap) : 0;
-        check(["approved", "rejected", "fraud"].includes(status));
-        const dip = c.get("shipsCheck",target);
-        if (hours) check(dip?.status !== "checking","Ships check in progress. Refresh or run Recheck Ships.");
-        const needsCheck = dip?.status==="possible" || dip?.previous?.length || c.get("project",target)?.check==="flagged";
+          hours = status === "approved" ? Number(str("hours")) : 0;
+        check(
+          ["approved", "changes", "rejected", "fraud", "admin"].includes(
+            status,
+          ),
+        );
+        if (status === "approved")
+          check(
+            hours > 0 && hours <= s.cap && Number(hours.toFixed(2)) === hours,
+            "Check hours",
+          );
+        if (["fraud", "admin"].includes(status))
+          b.feedback = "Sent for additional review.";
+        if (status === "approved" && !String(b.feedback || "").trim())
+          b.feedback = "Approved";
+        const dip = c.get("shipsCheck", target);
+        if (hours)
+          check(
+            dip?.status !== "checking",
+            "Ships check in progress. Refresh or run Recheck Ships.",
+          );
+        const needsCheck =
+          dip?.status === "possible" ||
+          dip?.previous?.length ||
+          c.get("project", target)?.check === "flagged";
         if (hours && needsCheck) {
-          check((dip?.version||"manual")===b.version && b.verified==="yes","Confirm the credited hours are new work. Reload if the check changed.");
-          log("Double-dip evidence reviewed · "+(dip?.version || "manual"));
+          check(
+            (dip?.version || "manual") === b.version && b.verified === "yes",
+            "Confirm the credited hours are new work. Reload if the check changed.",
+          );
+          log("Double-dip evidence reviewed · " + (dip?.version || "manual"));
         }
         q(
           "update ships set status=?,hours=?,feedback=? where id=?",
@@ -610,9 +704,9 @@ export class App {
           str("feedback", 1000),
           target,
         );
-        if (hours) c.put("award", { id: target, amount: hours * 10 });
-        if (hours)
-          credit(s.uid, hours * 10, "Week " + s.week + " · " + s.title);
+        const amount = record(c, b, s, str, hours);
+        if (hours) c.put("award", { id: target, amount });
+        if (hours) credit(s.uid, amount, "Week " + s.week + " · " + s.title);
         c.enqueue(
           one("select * from users where uid=?", s.uid),
           "Week " +
@@ -650,14 +744,7 @@ export class App {
           break;
         }
         case "fulfill":
-          check(
-            one(
-              "update orders set status='fulfilled' where id=? and status='pending' returning id",
-              target,
-            ),
-          );
-          log();
-          break;
+          throw Error("Use the fulfillment stages");
         case "item": {
           const image = String(b.image || "");
           if (

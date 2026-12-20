@@ -1,3 +1,4 @@
+import { files } from "./desk.js";
 import { authorize, mint } from "./oauth.js";
 import { tools } from "./tools.js";
 export const uuid = () => crypto.randomUUID(),
@@ -199,6 +200,7 @@ export async function operation(c, a) {
           project: id,
           title: ship.title,
           body: str("body", 6000),
+          media: files(c, b.assets || [], "journal"),
           images,
           status: "pending",
           at: Date.now(),

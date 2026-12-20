@@ -640,4 +640,140 @@ dialog::backdrop {
     min-width: 0;
   }
 }
-.dip {margin:1em 0;padding:1em;border-left:4px solid #334dd1;background:#eef2ff;overflow-wrap:anywhere}.dip.possible {background:#fff6d7;border-color:#da8600}.dip p {margin:.5em 0;font-size:.94em}.dip button {margin-top:.6em;font-size:.9em}
+.dip {
+  margin: 1em 0;
+  padding: 1em;
+  border-left: 4px solid #334dd1;
+  background: #eef2ff;
+  overflow-wrap: anywhere;
+}
+.dip.possible {
+  background: #fff6d7;
+  border-color: #da8600;
+}
+.dip p {
+  margin: 0.5em 0;
+  font-size: 0.94em;
+}
+.dip button {
+  margin-top: 0.6em;
+  font-size: 0.9em;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+.workspace form,
+.verdict form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.workspace fieldset {
+  min-width: 0;
+  border: 1px solid;
+  border-radius: 10px;
+}
+.workspace .pick,
+.verdict .pick {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  padding: 6px 0;
+}
+.pick input[type="radio"] {
+  width: auto;
+  accent-color: var(--blue);
+}
+.workspace .pick strong {
+  margin-left: auto;
+}
+.drop {
+  padding: 18px;
+  border: 2px dashed #7683bb;
+  border-radius: 12px;
+  background: #f5f7ff;
+  min-width: 0;
+}
+.drop:focus-within,
+.drop:focus {
+  outline: 3px solid var(--yellow);
+}
+.drop input {
+  min-width: 0;
+}
+.drop button {
+  margin-top: 10px;
+}
+.shot,
+#app video {
+  max-width: 100%;
+  max-height: 330px;
+  object-fit: contain;
+  border-radius: 8px;
+  margin: 8px 4px;
+}
+.shot {
+  width: 160px;
+}
+#app video {
+  display: block;
+  background: #10173b;
+  width: 520px;
+}
+.verdict {
+  border-top: 1px solid;
+  padding-top: 18px;
+  margin-top: 18px;
+}
+.verdict [data-mode] {
+  background: white;
+  color: var(--blue);
+  padding: 10px 14px;
+}
+.verdict [data-mode].selected {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.verdict output {
+  padding: 12px;
+  background: #edf3ff;
+  border-radius: 8px;
+  font-weight: bold;
+}
+.verdict form > button {
+  justify-self: start;
+}
+#app details > summary {
+  overflow-wrap: anywhere;
+}
+#app input,
+#app select,
+#app textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+#app .panel {
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .workspace {
+    display: block;
+  }
+  .verdict .row {
+    gap: 9px;
+  }
+  .ops {
+    gap: 4px;
+  }
+  .ops a {
+    font-size: 14px;
+    padding: 7px;
+  }
+  #app article.panel {
+    padding: 14px;
+  }
+}

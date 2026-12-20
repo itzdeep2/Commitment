@@ -54,29 +54,45 @@ await root("role", { handle: "reader@test.org", role: "reviewer" });
 await root("start", { start: new Date().toISOString().slice(0, 10) });
 await root("race", { days: 7 });
 assert.equal((await run("reader", "state")).users, undefined);
-const ship = { url: "https://example.org", title: "Game", notes: "Week one" };
+const ship = {
+  platform: "Web",
+  url: "https://example.org",
+  title: "Game",
+  notes: "Week one",
+};
 await maker("ship", ship, 400);
 const start = await req("maker", "/auth/hackatime/start");
 const state = new URL(start.headers.get("location")).searchParams.get("state");
 let shipsRequests = 0;
 ship.repo = "https://github.com/Hacker/My-App.git";
-globalThis.fetch = async (url,opts) =>
-  url === "https://ships.hackclub.com/api/v1/ysws_entries" ?
-  (shipsRequests++, assert.deepEqual(opts.headers,{Accept:"application/json"}),Response.json([
-    {id:"1",ysws:"Terra",code_url:"https://github.com/hacker/my-app/tree/main",hours:12.5},
-    {id:"2",ysws:"Other",demo_url:"http://www.example.org/?utm_source=demo"},
-    {id:"3",ysws:"Commitment",demo_url:ship.url}
-  ])) :
-  Response.json(
-    url.endsWith("token")
-      ? { access_token: "test" }
-      : url.endsWith("me")
-        ? { id: 12, emails: ["maker@test.org"] }
-        : {
-            total_seconds: 36000,
-            projects: [{ name: "Game", total_seconds: 288000 }],
-          },
-  );
+globalThis.fetch = async (url, opts) =>
+  url === "https://ships.hackclub.com/api/v1/ysws_entries"
+    ? (shipsRequests++,
+      assert.deepEqual(opts.headers, { Accept: "application/json" }),
+      Response.json([
+        {
+          id: "1",
+          ysws: "Terra",
+          code_url: "https://github.com/hacker/my-app/tree/main",
+          hours: 12.5,
+        },
+        {
+          id: "2",
+          ysws: "Other",
+          demo_url: "http://www.example.org/?utm_source=demo",
+        },
+        { id: "3", ysws: "Commitment", demo_url: ship.url },
+      ]))
+    : Response.json(
+        url.endsWith("token")
+          ? { access_token: "test" }
+          : url.endsWith("me")
+            ? { id: 12, emails: ["maker@test.org"] }
+            : {
+                total_seconds: 36000,
+                projects: [{ name: "Game", total_seconds: 288000 }],
+              },
+      );
 const cb = () =>
   req(
     "maker; __Host-state=" + state,
@@ -100,31 +116,101 @@ await maker("ship", ship, 400);
 const id = (await maker("state")).ships[0].id;
 await run("reader", "maker", { mode: "claim", id });
 await run("reader", "maker", { mode: "release", id });
-const decision = { id, status: "approved", hours: 10, feedback: "Checked" };
-const report = async () => (await run("reader","state")).queue.find(s=>s.id===id).shipsCheck;
-assert.equal((await report()).count,2);
-assert.equal((await maker("state")).ships[0].shipsCheck,undefined);
-await maker("recheck",{id},400);
-await run("reader","review",decision,400);
-assert.equal((await maker("state")).me.balance,0);
+async function upload(name, kind = "proof") {
+  const bytes = new Uint8Array(550000);
+  bytes.set([26, 69, 223, 163]);
+  const r = await app.handle(
+    new Request(origin + "/api/media/upload?kind=" + kind, {
+      method: "POST",
+      body: bytes,
+      headers: {
+        origin,
+        cookie: "__Host-session=" + name,
+        "content-type": "video/webm",
+        "content-length": String(bytes.length),
+      },
+    }),
+  );
+  return (await r.json()).id;
+}
+const video = await upload("reader"),
+  ownerVideo = await upload("owner");
+assert.ok(video && ownerVideo);
+assert.equal(await upload("maker"), undefined);
+assert.equal((await req("maker", "/api/media/" + video)).status, 404);
+const segment = await app.handle(
+  new Request(origin + "/api/media/" + video, {
+    headers: { cookie: "__Host-session=owner", range: "bytes=524280-524295" },
+  }),
+);
+assert.equal(segment.status, 206);
+assert.equal((await segment.arrayBuffer()).byteLength, 16);
+const decision = {
+  video,
+  technical: "Testing the weekly game mechanics and scoring",
+  justification:
+    "The demo includes working controls and a saved scoreboard. I checked the recorded time and weekly progress.",
+  id,
+  status: "approved",
+  hours: 10,
+  feedback: "Checked",
+};
+const report = async () =>
+  (await run("reader", "state")).queue.find((s) => s.id === id).shipsCheck;
+assert.equal((await report()).count, 2);
+assert.equal((await maker("state")).ships[0].shipsCheck, undefined);
+await maker("recheck", { id }, 400);
+await run("reader", "review", decision, 400);
+assert.equal((await maker("state")).me.balance, 0);
 const stale = (await report()).version;
-await run("reader","recheck",{id});
-assert.equal(shipsRequests,1);
-await run("reader","review",{...decision,verified:"yes",version:stale},400);
-Object.assign(decision,{verified:"yes",version:(await report()).version});
+await run("reader", "recheck", { id });
+assert.equal(shipsRequests, 1);
+await run(
+  "reader",
+  "review",
+  { ...decision, verified: "yes", version: stale },
+  400,
+);
+Object.assign(decision, { verified: "yes", version: (await report()).version });
 await run("reader", "review", { ...decision, hours: 11 }, 400);
+await run("reader", "review", { ...decision, video: undefined }, 400);
 await run("reader", "review", decision);
+const entry = (await root("state")).reports[0];
+await root("spot", { id: entry.id, score: 9, feedback: "Good testing" });
+assert.equal((await run("reader", "state")).reports[0].spot.score, 9);
+assert.equal((await maker("state")).reports, undefined);
 await run("reader", "review", decision, 400);
 assert.equal((await maker("state")).me.balance, 100);
 await root("rollback", { id, reason: "Recheck" });
 assert.equal((await maker("state")).me.balance, 0);
-await run("reader", "review", { ...decision, status: "fraud" });
-await root("review", decision);
+await run("reader", "review", {
+  ...decision,
+  status: "fraud",
+  internal: "Check evidence",
+});
+await root("review", { ...decision, video: ownerVideo });
 await root("item", { name: "Badge", price: 5, stock: 1 });
 const badge = (await maker("state")).items.find((i) => i.name === "Badge");
 await maker("buy", badge);
 await maker("buy", badge, 400);
-await root("fulfill", (await root("state")).sales[0]);
+const order = (await root("state")).sales[0];
+await run("owner", "delivery", { id: order.id, stage: "fulfilled" }, 400);
+for (const stage of [
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "fulfilled",
+]) {
+  if (stage === "shipped")
+    await root("tracking", {
+      id: order.id,
+      carrier: "Post",
+      tracking: "https://example.org/test",
+    });
+  await root("delivery", { id: order.id, stage });
+}
+assert.equal((await maker("state")).orders[0].status, "fulfilled");
 const grand = (await root("state")).items[0];
 await root("item", { ...grand, stock: 2 });
 await maker("buy", grand, 400);
@@ -308,6 +394,11 @@ for (const [account, pages] of Object.entries({
   owner: [
     "admin",
     "admin/projects",
+    "admin/people",
+    "admin/decisions",
+    "admin/inventory",
+    "admin/orders",
+    "admin/audit",
     "admin/journals",
     "admin/batches",
     "admin/slack",
@@ -318,7 +409,7 @@ for (const [account, pages] of Object.entries({
     "shop",
   ],
   reader: ["reviewer", "admin/batches"],
-  maker: ["dashboard", "shop"],
+  maker: ["dashboard", "projects/new", "projects/" + ship.project, "shop"],
 })) {
   const data = await run(account, "state");
   for (const page of pages) {
@@ -339,9 +430,9 @@ for (const [account, pages] of Object.entries({
       URLSearchParams,
     });
     assert.ok(el["#app"].innerHTML.length > 60, page);
-    if (page==="reviewer") {
-      assert.match(el["#app"].innerHTML,/2 possible matches/);
-      assert.match(el["#app"].innerHTML,/Terra/);
+    if (page === "reviewer") {
+      assert.match(el["#app"].innerHTML, /2 possible matches/);
+      assert.match(el["#app"].innerHTML, /Terra/);
     }
   }
 }
@@ -360,12 +451,22 @@ await run("reader", "maker", { mode: "name", name: "Sample Maker" });
 q(
   "insert into ships values('proof','reader',1,'Sample','','',80,'pending',0,'')",
 );
-await root("review", { ...decision, id: "proof", hours: 32 });
+await root("review", {
+  ...decision,
+  video: ownerVideo,
+  id: "proof",
+  hours: 32,
+});
 assert.equal((await run("reader", "state")).maker.cert.code, undefined);
 q(
   "insert into ships values('proof2','reader',2,'Sample','','',8,'pending',0,'')",
 );
-await root("review", { ...decision, id: "proof2", hours: 8 });
+await root("review", {
+  ...decision,
+  video: ownerVideo,
+  id: "proof2",
+  hours: 8,
+});
 const code = (await run("reader", "state")).maker.cert.code;
 assert.ok(code);
 const verifyURL = "/verify/" + code;
@@ -385,23 +486,96 @@ console.log(
   "Passed: route guard, 32 + 8 certificate, 3 edits, read-only QR and rollback",
 );
 
-const {checkShips} = await import("./ships.js");
-const description = 'My custom pocket keyboard has a tiny {display} and programmable switches with colourful lights and "music" 🐻';
-const feed = JSON.stringify([{id:"abc",ysws:"Example",description,code_url:null,demo_url:"javascript:void(0)"}]);
-globalThis.fetch = async () => new Response(new ReadableStream({
-  start(controller){
-    for(const byte of new TextEncoder().encode(feed)) controller.enqueue(Uint8Array.of(byte));
-    controller.close();
-  }
-}));
-const similar = await checkShips("https://demo.test/a","",description+"!");
-assert.deepEqual(similar.matches[0].reasons,["Similar description"]);
-assert.equal(similar.matches[0].demo,"");
-assert.equal((await checkShips("https://demo.test/b","","hello")).status,"none");
-for(const body of ["[]", "{}", feed.slice(0,-1), "not json"]){
+const { checkShips } = await import("./ships.js");
+const description =
+  'My custom pocket keyboard has a tiny {display} and programmable switches with colourful lights and "music" 🐻';
+const feed = JSON.stringify([
+  {
+    id: "abc",
+    ysws: "Example",
+    description,
+    code_url: null,
+    demo_url: "javascript:void(0)",
+  },
+]);
+globalThis.fetch = async () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const byte of new TextEncoder().encode(feed))
+          controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    }),
+  );
+const similar = await checkShips("https://demo.test/a", "", description + "!");
+assert.deepEqual(similar.matches[0].reasons, ["Similar description"]);
+assert.equal(similar.matches[0].demo, "");
+assert.equal(
+  (await checkShips("https://demo.test/b", "", "hello")).status,
+  "none",
+);
+for (const body of ["[]", "{}", feed.slice(0, -1), "not json"]) {
   globalThis.fetch = async () => new Response(body);
-  assert.equal((await checkShips("https://demo.test/c","","")).status,"unavailable");
+  assert.equal(
+    (await checkShips("https://demo.test/c", "", "")).status,
+    "unavailable",
+  );
 }
-globalThis.fetch = async () => {throw Error("offline")};
-assert.equal((await checkShips("https://demo.test/d","","")).status,"unavailable");
-console.log("Passed: Ships matches, reviewer confirmation, access, cache, streamed data and outages");
+globalThis.fetch = async () => {
+  throw Error("offline");
+};
+assert.equal(
+  (await checkShips("https://demo.test/d", "", "")).status,
+  "unavailable",
+);
+console.log(
+  "Passed: Ships matches, reviewer confirmation, access, cache, streamed data and outages",
+);
+q(
+  "insert into ships values('adjusted','maker',14,'Example','https://example.org','',16.54,'pending',0,'')",
+);
+await run("reader", "review", {
+  id: "adjusted",
+  status: "admin",
+  internal: "Check team credits",
+});
+assert.equal(
+  (await root("state")).queue.find((v) => v.id === "adjusted").referral,
+  "Check team credits",
+);
+assert.ok(!JSON.stringify(await maker("state")).includes("Check team credits"));
+await root("review", {
+  id: "adjusted",
+  status: "changes",
+  feedback: "Provide setup steps",
+  internal: "Staff detail",
+});
+assert.equal((await maker("state")).ships[0].status, "changes");
+assert.ok(!JSON.stringify(await maker("state")).includes("Staff detail"));
+await root("rollback", { id: "adjusted", reason: "Testing" });
+await run("reader", "review", {
+  id: "adjusted",
+  status: "rejected",
+  feedback: "Incomplete",
+});
+await root("rollback", { id: "adjusted", reason: "Testing" });
+const before = (await maker("state")).me.balance;
+await run("reader", "review", {
+  ...decision,
+  id: "adjusted",
+  hours: 15.54,
+  deduction: 1,
+  factor: 1.2,
+});
+assert.equal((await maker("state")).me.balance - before, 174);
+await root("rollback", { id: "adjusted", reason: "Verify reversal" });
+assert.equal((await maker("state")).me.balance, before);
+await run("reader", "ban", { id: "maker", reason: "Test" }, 400);
+await root("ban", { id: "maker", reason: "Test" });
+assert.equal((await maker("state")).me, undefined);
+await root("ban", { id: "maker", remove: "yes", reason: "Resolved" });
+assert.equal((await root("state")).bans.length, 0);
+console.log(
+  "Passed: admin referrals, confidential notes, changes, rejection, decimal rewards, bans",
+);

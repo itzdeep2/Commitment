@@ -51,6 +51,7 @@ async function pair(c, g) {
 function current(c, g) {
   ok(g && g.expires > Date.now());
   const user = ok(c.one("select * from users where uid=?", g.uid));
+  ok(!c.get("ban", user.uid));
   const owner = user.email === c.env.OWNER_EMAIL?.trim().toLowerCase();
   ok(
     owner ||

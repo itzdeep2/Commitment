@@ -32,6 +32,7 @@ export default {
     }
     return env.ASSETS.fetch(
       p.startsWith("/admin/") ||
+        p.startsWith("/projects/") ||
         [
           "/oauth/authorize",
           "/organiser",

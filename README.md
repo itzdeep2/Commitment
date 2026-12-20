@@ -34,11 +34,15 @@ RSVP by **January 15, 2027**. Set up a project, add a cover image and record you
 
 Proposed prizes include an iPad, Nintendo Switch and a $500 laptop grant. Availability depends on funding and stock.
 
+## Maker and staff update
+
+Read [WORKFLOWS.md](WORKFLOWS.md) for the new routes, approval evidence, recording limits, reward rules and fulfillment steps.
+
 ## Upgrading Commitment
 
-Read [UPGRADE.md](UPGRADE.md) for staff permissions, campaigns, MCP and budget settings. Keep the existing Worker, secrets and migration history. Include both maker.js and qrcode.mjs at repository root. No D1 migration is needed.
+Read [UPGRADE.md](UPGRADE.md) for staff permissions, campaigns, MCP and budget settings. Keep the existing Worker, secrets and migration history. Include desk.js, ships.js, maker.js and qrcode.mjs at repository root. No D1 migration is needed.
 
-- **Submissions start closed.** Makers can still save projects and publish devlogs. The owner can open submissions in /admin after setting kickoff.
+- **Submissions start closed.** Makers can still save projects and publish devlogs. Admins can open submissions in /admin after setting kickoff.
 - The dashboard lists lifetime Hackatime totals. Weekly review uses a separate account-wide time ceiling. Reviewers must check project evidence. Previous balances are preserved. Reconcile any awards made at the old rate using a documented adjustment before opening the shop.
 - Makers set a public certificate name once and can change it three times from their signed-in dashboard. With a name saved, reaching 40 approved hours issues a certificate automatically. Setting a name after qualifying also issues it. The QR and printed URL point to /verify/ followed by the unique code. This verifies the award and current self-selected name. Anyone with the link can read it. A rollback below 40 invalidates the link until the maker qualifies again.
 - Use the same Hack Club account for /dashboard, /reviewer and /admin. Go to **Event office → ＋ Add item** for a photo, price and stock. Reviewers can claim work and view their own decisions. Admins can inspect all staff decisions and roll back reviews.
@@ -61,8 +65,8 @@ Read [UPGRADE.md](UPGRADE.md) for staff permissions, campaigns, MCP and budget s
 ## Operating the event
 
 - /dashboard shows progress, history and orders. Connect Hackatime within your session to ship. Identity must match by Slack ID when both provide one, otherwise by email. Tokens stay server-side. Reconnect after signing out or when access expires. Expired sessions are cleared at the next sign-in.
-- Each UTC week is seven days from kickoff. One submission per week, rejected work can be resubmitted that week. Hackatime's date-range hours are an account-wide ceiling, rounded down, not proof of time spent on a specific project. Provider date boundaries may differ. Check evidence manually. Ship after tracking your weekly hours, since the snapshot is taken at submission.
-- /reviewer is the queue. Approve whole hours, reject with feedback or escalate to fraud review. Feedback is visible to participants. Self-review is blocked. The competition counts distinct projects acted on per staff member in the active window, including escalations. Starting another replaces the standings window.
+- Each UTC week is seven days from kickoff. One submission per week, rejected work can be resubmitted that week. Hackatime's date-range hours are an account-wide ceiling, rounded down to hundredths, not proof of time spent on a specific project. Provider date boundaries may differ. Check evidence manually. Ship after tracking your weekly hours, since the snapshot is taken at submission.
+- /reviewer is the queue. Approve up to two decimal places of hours, reject with feedback or escalate to fraud review. Feedback is visible to participants. Self-review is blocked. The competition counts distinct projects acted on per staff member in the active window, including escalations. Starting another replaces the standings window.
 - /admin lets admins search members, inspect all statuses, resolve fraud, roll back decisions, adjust balances with a reason, inspect history, start a review-a-thon, edit inventory and fulfill orders. Only OWNER_EMAIL can set kickoff and grant/revoke roles by primary email or Slack ID. Remove both grants if both identifiers were used. Signed-in makers without access return to /dashboard.
 - 1 approved whole hour earns 10 stakes. 10+ approved hours qualifies a week. 40 approved hours qualify for automatic certification. One grand reward requires 12 qualifying weeks and costs 1,200 unspent stakes. Set stock only when confirmed. Create regular rewards with Grand prize unchecked. Upload small images or use trusted HTTPS URLs. Set stock to 0 to pause an item.
 - Fulfill privately using the order email and an approved delivery workflow. Check eligibility before sending anything. Mark fulfilled after delivery arrangements. Rollback reverses credits and can create a negative balance. It does not cancel orders or undo shipments. Resolve affected orders manually.
