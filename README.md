@@ -80,3 +80,15 @@ DM Sans, Bricolage Grotesque and Caveat from Google Fonts, Lucide icons. License
 [Hackatime OAuth](https://hackatime.hackclub.com/docs/oauth/oauth-apps) · [Hack Club Auth](https://auth.hackclub.com/docs/oauth-guide).
 
 [Slack glyph](https://fontawesome.com/icons/slack) by Fonticons, Inc. (CC BY 4.0, white fill). QR generator by Kazuhiko Arase, see [license](QR-LICENSE.md).
+
+## Ships double-dip checks
+
+Deploy the full archive to the same Worker as v3. Include ships.js and preserve your existing Worker secrets, migration history and Durable Object binding. No new keys or database migrations are required.
+
+1. Makers enter a project or demo URL and optionally a separate HTTPS repository URL when shipping.
+2. Commitment saves the ship first and checks the public Ships feed in the background. No maker credentials or project details are sent to Ships. Open /reviewer or /admin/projects to see the result. Refresh after a pending check. Use Check Ships for older records or Recheck Ships after an interrupted check.
+3. Staff compare previous program, date, hours, links and excerpt against the new work. A possible match or existing manual flag requires confirmation of new hours before approval. Lower the approved hours if some work overlaps, or escalate for fraud review if uncertain. The existing staff verdict stays separate. No automatic penalties or changes to balances.
+
+The checker streams the public ysws_entries array. GitHub repository links are compared by owner and repository. Other links retain meaningful queries. Description-only matches use at least eight shared words and 75% Jaccard similarity. Commitment entries are skipped. Results show up to eight examples, with link matches first. Identical checks can reuse a cached result for five minutes. Reports are saved with the submission until rechecked.
+
+No match does not prove originality. Renamed repositories, redirects and unlisted projects can be missed. If the feed fails or times out, check manually. Previously reported matches remain visible on failed retries. A check stuck in progress requires a staff recheck before approval. Test against the real feed under your Worker CPU limits before launch.

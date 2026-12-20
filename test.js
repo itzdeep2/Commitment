@@ -58,7 +58,15 @@ const ship = { url: "https://example.org", title: "Game", notes: "Week one" };
 await maker("ship", ship, 400);
 const start = await req("maker", "/auth/hackatime/start");
 const state = new URL(start.headers.get("location")).searchParams.get("state");
-globalThis.fetch = async (url) =>
+let shipsRequests = 0;
+ship.repo = "https://github.com/Hacker/My-App.git";
+globalThis.fetch = async (url,opts) =>
+  url === "https://ships.hackclub.com/api/v1/ysws_entries" ?
+  (shipsRequests++, assert.deepEqual(opts.headers,{Accept:"application/json"}),Response.json([
+    {id:"1",ysws:"Terra",code_url:"https://github.com/hacker/my-app/tree/main",hours:12.5},
+    {id:"2",ysws:"Other",demo_url:"http://www.example.org/?utm_source=demo"},
+    {id:"3",ysws:"Commitment",demo_url:ship.url}
+  ])) :
   Response.json(
     url.endsWith("token")
       ? { access_token: "test" }
@@ -93,6 +101,17 @@ const id = (await maker("state")).ships[0].id;
 await run("reader", "maker", { mode: "claim", id });
 await run("reader", "maker", { mode: "release", id });
 const decision = { id, status: "approved", hours: 10, feedback: "Checked" };
+const report = async () => (await run("reader","state")).queue.find(s=>s.id===id).shipsCheck;
+assert.equal((await report()).count,2);
+assert.equal((await maker("state")).ships[0].shipsCheck,undefined);
+await maker("recheck",{id},400);
+await run("reader","review",decision,400);
+assert.equal((await maker("state")).me.balance,0);
+const stale = (await report()).version;
+await run("reader","recheck",{id});
+assert.equal(shipsRequests,1);
+await run("reader","review",{...decision,verified:"yes",version:stale},400);
+Object.assign(decision,{verified:"yes",version:(await report()).version});
 await run("reader", "review", { ...decision, hours: 11 }, 400);
 await run("reader", "review", decision);
 await run("reader", "review", decision, 400);
@@ -320,6 +339,10 @@ for (const [account, pages] of Object.entries({
       URLSearchParams,
     });
     assert.ok(el["#app"].innerHTML.length > 60, page);
+    if (page==="reviewer") {
+      assert.match(el["#app"].innerHTML,/2 possible matches/);
+      assert.match(el["#app"].innerHTML,/Terra/);
+    }
   }
 }
 console.log("Passed: staff and maker UI rendering with fixture state");
@@ -361,3 +384,24 @@ assert.equal((await req("", verifyURL)).status, 410);
 console.log(
   "Passed: route guard, 32 + 8 certificate, 3 edits, read-only QR and rollback",
 );
+
+const {checkShips} = await import("./ships.js");
+const description = 'My custom pocket keyboard has a tiny {display} and programmable switches with colourful lights and "music" 🐻';
+const feed = JSON.stringify([{id:"abc",ysws:"Example",description,code_url:null,demo_url:"javascript:void(0)"}]);
+globalThis.fetch = async () => new Response(new ReadableStream({
+  start(controller){
+    for(const byte of new TextEncoder().encode(feed)) controller.enqueue(Uint8Array.of(byte));
+    controller.close();
+  }
+}));
+const similar = await checkShips("https://demo.test/a","",description+"!");
+assert.deepEqual(similar.matches[0].reasons,["Similar description"]);
+assert.equal(similar.matches[0].demo,"");
+assert.equal((await checkShips("https://demo.test/b","","hello")).status,"none");
+for(const body of ["[]", "{}", feed.slice(0,-1), "not json"]){
+  globalThis.fetch = async () => new Response(body);
+  assert.equal((await checkShips("https://demo.test/c","","")).status,"unavailable");
+}
+globalThis.fetch = async () => {throw Error("offline")};
+assert.equal((await checkShips("https://demo.test/d","","")).status,"unavailable");
+console.log("Passed: Ships matches, reviewer confirmation, access, cache, streamed data and outages");

@@ -1,3 +1,4 @@
+import { checkShips } from "./ships.js";
 import { sync, verify, certificate, change, makerState } from "./maker.js";
 import { context, operation, extraState, slack } from "./ops.js";
 import { authorize } from "./oauth.js";
@@ -339,6 +340,10 @@ export class App {
                   v.ids.includes(s.id),
               ),
         );
+      for (const row of result.queue || []) {
+        row.shipsCheck = c.get("shipsCheck", row.id);
+        row.manualCheck = c.get("project", row.id)?.check;
+      }
       return json(result);
     }
     check(
@@ -415,6 +420,21 @@ export class App {
       c.del("syncError", uid);
       return json({ ok: true });
     }
+    if (act === "recheck") {
+      const s = one("select * from ships where id=?",target);
+      check(staff && s && (admin || s.status==="pending"));
+      if(role==="reviewer") check(!c.all("batch").some(v=>!v.closed && v.assignee!==user.email && v.ids.includes(target)));
+      const ev = c.get("evidence",target);
+      const prior = c.get("shipsCheck",target);
+      const result = await checkShips(s.url,ev?.repo,ev?.description);
+      tx(()=>{
+        check(c.get("shipsCheck",target)?.version === prior?.version,"Submission changed. Reload.");
+        c.put("shipsCheck",{id:target,version:id(), ...result,
+          previous:result.status==="unavailable" ? (prior?.status==="possible" ? prior.matches : prior?.previous) : undefined});
+        log("Ships · "+result.status);
+      });
+      return json({ok:true});
+    }
     if (act === "ship") {
       check(c.get("settings", "ships")?.open, "Submissions are closed");
       check(
@@ -445,25 +465,41 @@ export class App {
         evidence.every(Boolean),
         "Refresh Hackatime and update your project",
       );
+      const url = link("url"), repo = b.repo ? link("repo") : "";
+      const existing = one("select * from ships where uid=? and week=?",uid,week);
+      check(!existing || existing.status==="rejected","Already shipped this week");
+      const version = id();
+      let shipId;
       tx(() => {
+        check(c.get("settings","ships")?.open,"Submissions are closed");
         const saved = one(
           "insert into ships values(?,?,?,?,?,?,?,'pending',0,'') on conflict(uid,week) do update set title=excluded.title,url=excluded.url,notes=excluded.notes,cap=excluded.cap,status='pending',feedback='' where ships.status='rejected' returning id",
           id(),
           uid,
           week,
           project.title,
-          link("url"),
+          url,
           str("notes", 3000),
           cap,
         );
         check(saved, "Already shipped this week");
+        shipId = saved.id;
+        c.put("shipsCheck",{id:shipId,version,status:"checking",at:Date.now(),matches:[]});
         c.put("evidence", {
+          repo,
           id: saved.id,
           project: project.id,
           description: project.description,
           sources: evidence,
         });
       });
+      // Save first. A slow or unavailable feed must not lose the weekly submission.
+      const scan = checkShips(url,repo,project.description).then(result=>{
+        if (c.get("shipsCheck",shipId)?.version === version)
+          c.put("shipsCheck",{id:shipId,version:id(),...result});
+      });
+      if (this.waitUntil) this.waitUntil(scan);
+      else await scan;
       return json({ ok: true });
     }
     tx(() => {
@@ -560,6 +596,13 @@ export class App {
         const status = str("status"),
           hours = status === "approved" ? num("hours", 1, s.cap) : 0;
         check(["approved", "rejected", "fraud"].includes(status));
+        const dip = c.get("shipsCheck",target);
+        if (hours) check(dip?.status !== "checking","Ships check in progress. Refresh or run Recheck Ships.");
+        const needsCheck = dip?.status==="possible" || dip?.previous?.length || c.get("project",target)?.check==="flagged";
+        if (hours && needsCheck) {
+          check((dip?.version||"manual")===b.version && b.verified==="yes","Confirm the credited hours are new work. Reload if the check changed.");
+          log("Double-dip evidence reviewed · "+(dip?.version || "manual"));
+        }
         q(
           "update ships set status=?,hours=?,feedback=? where id=?",
           status,

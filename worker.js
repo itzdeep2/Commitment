@@ -9,6 +9,7 @@ export class EventStore extends DurableObject {
       (fn) => ctx.storage.transactionSync(fn),
       env,
     );
+    this.app.waitUntil = (task) => ctx.waitUntil(task);
   }
   async outreach() {
     await tick(context(this.app));

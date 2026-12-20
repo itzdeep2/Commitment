@@ -640,3 +640,4 @@ dialog::backdrop {
     min-width: 0;
   }
 }
+.dip {margin:1em 0;padding:1em;border-left:4px solid #334dd1;background:#eef2ff;overflow-wrap:anywhere}.dip.possible {background:#fff6d7;border-color:#da8600}.dip p {margin:.5em 0;font-size:.94em}.dip button {margin-top:.6em;font-size:.9em}

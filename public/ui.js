@@ -66,7 +66,8 @@ function studio(active, submitted) {
                  "Project",
                  linked.map((x) => [x.id, x.title]),
                ) +
-                 field("url", "Public project link", "url") +
+                 field("url", "Public project or demo link", "url") +
+                 field("repo", "Repository URL (optional)", "url", "", "") +
                  area("notes", "What changed this week?"),
                "Submit project",
              )
@@ -244,7 +245,7 @@ function projects() {
  <h2>Projects</h2>${map(d.queue, (s) => {
    const p = x.projects.find((v) => v.id === s.id);
    return `<details data-match="${esc(s.id + " " + s.title + " " + s.uid)}"><summary>${esc(s.title)} · ${esc(p?.check || "unchecked")}</summary>Project ${s.id} · owner ${esc(s.uid)}
- ${ship(s)}${form("ops/team", field("members", "Member IDs, comma separated", "text", p?.members.join(", ") || s.uid, "") + choice("check", [...new Set([p?.check || "unchecked", "unchecked", "clear", "flagged"])]) + field("notes", "Double-dip evidence", "text", p?.notes, ""), "Save project", s.id)}</details>`;
+ ${ship(s)}${checkPanel(s)}${form("ops/team", field("members", "Member IDs, comma separated", "text", p?.members.join(", ") || s.uid, "") + choice("check", [...new Set([p?.check || "unchecked", "unchecked", "clear", "flagged"])]) + field("notes", "Double-dip evidence", "text", p?.notes, ""), "Save project", s.id)}</details>`;
  })}
  <h2>People</h2>${map(d.directory, (u) => `<details data-match="${esc([u.email, u.uid, u.slack].join(" "))}"><summary>${esc(u.email)}</summary>${esc(u.uid)} · ${esc(u.slack)} ${m.role === "admin" ? `<button data-export="${esc(u.uid)}">Export stake ledger</button>` : ""}</details>`)}`;
 }
@@ -429,12 +430,32 @@ ${i.stock && m ? form("buy", "", "Redeem", i.id) : ""}`),
   )}</div>
 ${panel(`<h2>What should we add?</h2>${m ? form("idea", field("idea", "Prize suggestion"), "Send idea") : '<a href="/auth/hackclub/start">Sign in to suggest a prize or redeem →</a>'}`)}`;
 }
+function checkPanel(s) {
+  const report = s.shipsCheck;
+  const matches = report?.previous || report?.matches || [];
+  const status = !report ? "Not checked yet" :
+    report.status === "checking" ? "Checking Ships… Refresh for results or recheck if interrupted." :
+    report.status === "unavailable" ? "Ships unavailable · check manually" :
+    report.status === "none" ? "No match found" : report.count+" possible match"+(report.count===1?"":"es");
+  return `<section class="dip ${matches.length?'possible':''}">
+    <strong>Double-dip check · ${status}</strong>
+    <p>Ships ${report ? "· "+when(report.at) : ""} · Staff verdict · ${esc(s.manualCheck || "unchecked")}</p>
+    ${s.evidence?.repo ? `<a href="${esc(s.evidence.repo)}" target="_blank" rel="noreferrer">Submitted repository ↗</a>` : ""}
+    ${matches.length ? `<p>${report.previous?"Previous matches. Latest check failed. ":""}Compare the work and dates before crediting hours. A match alone doesn't establish overlap.</p>
+    ${matches.map(x=>`<details><summary>${esc(x.program)} · ${esc(x.reasons.join(" + "))} · ${x.hours===null?"Hours unknown":x.hours+"h"}</summary>
+    <p>${x.approved ? "Approved "+when(x.approved*1000) : "Approval date unknown"}</p>
+    <p>${esc(x.description)}</p>
+    ${["repo","demo"].map(k=>x[k]?`<a href="${esc(x[k])}" target="_blank" rel="noreferrer">${k==="repo"?"Code":"Demo"} ↗</a>`:"").join(" · ")}</details>`).join("")}
+    ${report.count>8?"Showing eight matches.":""}`:""}
+    ${form("recheck","",report?"Recheck Ships":"Check Ships",s.id)}
+  </section>`;
+}
 function review(s) {
   const claim = d.maker.claims.find((x) => x.id === s.id);
   const can =
     s.uid !== m.uid && (!claim || claim.uid === m.uid || m.role === "admin");
   return panel(
-    ship(s) +
+    ship(s) + checkPanel(s) +
       (s.status === "pending" && s.uid !== m.uid
         ? claim
           ? can
@@ -454,6 +475,8 @@ function review(s) {
                 Math.min(10, s.cap),
                 "min=0 max=" + s.cap,
               ) +
+              ((s.shipsCheck?.matches.length || s.shipsCheck?.previous?.length || s.manualCheck==="flagged") ?
+                hidden("version",s.shipsCheck?.version||"manual") + '<label class=pick><input type=checkbox name=verified value=yes>For approval, I checked that credited hours cover new work.</label>' : "") +
               field("feedback", "Feedback visible to maker"),
             "Record decision",
             s.id,
